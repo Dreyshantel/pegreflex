@@ -155,33 +155,39 @@ Live on testnet. Every contract's source is verified on Sourcify. Deployer and a
 | RiskOracle | Base Sepolia (84532) | [`0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE`](https://sepolia.basescan.org/address/0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE) |
 | ReflexReactive | Reactive Lasna (5318007) | [`0xA83cA1507916A5eC554c5387C0211750916332D7`](https://lasna.reactscan.net/address/0xA83cA1507916A5eC554c5387C0211750916332D7) |
 | ReflexVault | Base Sepolia (84532) | [`0x07512f7C7109BA1bAD8B9679F5E8d27d6e498A4e`](https://sepolia.basescan.org/address/0x07512f7C7109BA1bAD8B9679F5E8d27d6e498A4e) |
-| rUSD (watched asset, demo) | Base Sepolia (84532) | [`0xA83cA1507916A5eC554c5387C0211750916332D7`](https://sepolia.basescan.org/address/0xA83cA1507916A5eC554c5387C0211750916332D7) |
-| sUSD (safe asset, demo) | Base Sepolia (84532) | [`0x9B7628556aD25B598E24641f2B961879a32Bd15A`](https://sepolia.basescan.org/address/0x9B7628556aD25B598E24641f2B961879a32Bd15A) |
-| MockSwap | Base Sepolia (84532) | [`0xA0dfF362f773b75C521c3D8E9196a426994a5Ad3`](https://sepolia.basescan.org/address/0xA0dfF362f773b75C521c3D8E9196a426994a5Ad3) |
+| ReflexVault | Unichain Sepolia (1301) | [`0x6a5AeE8cb4f4a01843E429bB43c30bec3EA0F0E8`](https://sepolia.uniscan.xyz/address/0x6a5AeE8cb4f4a01843E429bB43c30bec3EA0F0E8) |
+| rUSD / sUSD / MockSwap (demo) | Base Sepolia | [`0xA83cA1507916A5eC554c5387C0211750916332D7`](https://sepolia.basescan.org/address/0xA83cA1507916A5eC554c5387C0211750916332D7) / [`0x9B7628556aD25B598E24641f2B961879a32Bd15A`](https://sepolia.basescan.org/address/0x9B7628556aD25B598E24641f2B961879a32Bd15A) / [`0xA0dfF362f773b75C521c3D8E9196a426994a5Ad3`](https://sepolia.basescan.org/address/0xA0dfF362f773b75C521c3D8E9196a426994a5Ad3) |
+| rUSD / sUSD / MockSwap (demo) | Unichain Sepolia | [`0x215C686eF31035d939335411aae47AeAfc3C78Fa`](https://sepolia.uniscan.xyz/address/0x215C686eF31035d939335411aae47AeAfc3C78Fa) / [`0xEb353aB677F36E184639235194a310257c9DB685`](https://sepolia.uniscan.xyz/address/0xEb353aB677F36E184639235194a310257c9DB685) / [`0xD2344E2E3e9D068c14Ee5458699787ae01767232`](https://sepolia.uniscan.xyz/address/0xD2344E2E3e9D068c14Ee5458699787ae01767232) |
 
-ReflexReactive on Lasna and rUSD on Base Sepolia share an address because each was the deployer's first contract on its chain.
+The watched asset key is the Base Sepolia rUSD address, which both vaults watch. ReflexReactive on Lasna shares that address only because each was the deployer's first contract on its chain.
 
-### One full loop, origin event to callback
+### One full loop: one decision, two chains
 
 Recorded with `python -m pegreflex.watch` while the agent ran `--scenario recovery`.
 
 | # | Step | Chain | Tx |
 |---|---|---|---|
-| 1 | Model posts 100 % depeg risk at price 0.9700 (`RiskSignal`) | Base Sepolia | [`0xc3c6db75…e312`](https://sepolia.basescan.org/tx/0xc3c6db75591f9af49788aa1186d114f3550c4721bc76e8683384b916bd7ee312) |
-| 2 | Reactive contract decides `NORMAL → PROTECTED`, requests the callback (`RiskStateChanged`) | Reactive Lasna | [`0x8b766345…38b9`](https://lasna.reactscan.net/tx/0x8b7663451fadf03650ae9bc6e81da402a3ba8939d03207c96582838633c638b9) |
-| 3 | Vault swaps 10,000 rUSD → 9,900 sUSD (`Protected`, **latency 2 s**) | Base Sepolia | [`0xf23fb8f4…bf51`](https://sepolia.basescan.org/tx/0xf23fb8f4a294276186c52b342ec72fe6349bb8f0b4324f4630e1f9b11d81bf51) |
-| 4 | Model posts recovery, 7.48 % at price 0.9871 (`RiskSignal`) | Base Sepolia | [`0x558f480a…7ae9`](https://sepolia.basescan.org/tx/0x558f480a027d8dc7c8781371380f8dc6ddbc2eff41878c18a008be98d7247ae9) |
-| 5 | Reactive contract decides `PROTECTED → NORMAL` (`RiskStateChanged`) | Reactive Lasna | [`0xc4c8e51a…0c13`](https://lasna.reactscan.net/tx/0xc4c8e51a713fc47e282f5f246bbac37af466aea158f3d11fd4dd8d0b623a0c13) |
-| 6 | Vault re-enters 9,900 sUSD → 9,900 rUSD (`Reentered`) | Base Sepolia | [`0x1f3d44b5…32ec`](https://sepolia.basescan.org/tx/0x1f3d44b57abfd61b686ad803f5f7eb398938b707921ac04eed6ee7be7a7332ec) |
+| 1 | Model posts 100 % depeg risk at price 0.9700 (`RiskSignal`) | Base Sepolia | [`0x299fe2c2…3e48`](https://sepolia.basescan.org/tx/0x299fe2c227fe5a7a19a1c7f4c8b474d6f6f65759982668c2873a26b9f8283e48) |
+| 2 | Reactive contract decides `NORMAL → PROTECTED` and requests **2 callbacks** in one tx (`RiskStateChanged`) | Reactive Lasna | [`0xf2bd9f90…99c5`](https://lasna.reactscan.net/tx/0xf2bd9f90f8d90d38a660d149fe32a8936e4badbd1f40e47024d75f03331d99c5) |
+| 3a | Vault swaps 9,900 rUSD → 9,801 sUSD (`Protected`, **latency 2 s**) | Base Sepolia | [`0x72ab3433…fb95`](https://sepolia.basescan.org/tx/0x72ab34335ca858dd611b4079142e19e10055f4d7e51e7d7f6ffdb710b7cafb95) |
+| 3b | Vault swaps 10,000 rUSD → 9,900 sUSD (`Protected`, **latency 3 s**) | Unichain Sepolia | [`0xbdd5c283…d5b1`](https://sepolia.uniscan.xyz/tx/0xbdd5c2830cf6aaa4e6ba2db319386637d4f5c3b10b3a58c0f544020e384ed5b1) |
+| 4 | Model posts recovery, 7.48 % at price 0.9871 (`RiskSignal`) | Base Sepolia | [`0xe76ac001…0452`](https://sepolia.basescan.org/tx/0xe76ac001944fcb85bf443af41c9a34f8cd0d2a267f5bf58d45528de4b24d0452) |
+| 5 | Reactive contract decides `PROTECTED → NORMAL`, 2 callbacks (`RiskStateChanged`) | Reactive Lasna | [`0x0a148e3a…9d9a`](https://lasna.reactscan.net/tx/0x0a148e3aa54670f23abac192befbdd7cfb88863485c34b5c6a19f84b06cd9d9a) |
+| 6a | Vault re-enters (`Reentered`) | Base Sepolia | [`0x4161735d…86e5`](https://sepolia.basescan.org/tx/0x4161735d5fc844ad1b1e0214f7ee7cb0cf4f46c97ca8ac68a3f505a7dd3f86e5) |
+| 6b | Vault re-enters (`Reentered`) | Unichain Sepolia | [`0xe7515296…88ca`](https://sepolia.uniscan.xyz/tx/0xe75152969159ebe696f585c2749e55d94c1fe26b30a2ec6d2418e8c2827588ca) |
+
+"Latency" is measured on-chain by each vault: the gap between the model's observation timestamp on Base Sepolia and the protective swap on the vault's own chain.
 
 **Policy at work, on-chain:**
-- The 40 % and 60 % readings posted during the early slide ([1](https://sepolia.basescan.org/tx/0x3d2d6b3617c9e235c1e02caa852b7815c83e8929677e3ef953725b041c9635f9), [2](https://sepolia.basescan.org/tx/0xacf07c18746115e79d426212005ef7b15ab635315114950e16bfd8d4f14b73d3)) were below the 70 % enter threshold, so no callback was requested.
-- The 49.9 % reading during recovery ([tx](https://sepolia.basescan.org/tx/0xe84639c3bf3a1eaa273489caca0e3064f9a1c679574a68940656d1813ccb115e)) sat inside the hysteresis band, so the contract held `PROTECTED`.
-- The release came only when a reading dropped to 30 % or below.
+- The 40 % and 60 % readings during the early slide ([`0xb22edfdd…1f7a`](https://sepolia.basescan.org/tx/0xb22edfddb1f68d7c56cf5e404d4e1b3cb166aa2a8488b9f15d917f2c22c31f7a), [`0xc3d331a2…03ad`](https://sepolia.basescan.org/tx/0xc3d331a231127cc63d46b7e041485115996b2b2ea614cf5fc740a55139d503ad)) stayed below the 70 % enter threshold, so no callbacks were requested.
+- The 49.9 % reading during recovery ([`0xa1e6f985…5e65`](https://sepolia.basescan.org/tx/0xa1e6f985e9063879fd9b2540a94da9fea3f0d2248b9f1684d2b6ddab7c2f5e65)) sat inside the hysteresis band, so the contract held `PROTECTED`.
+- Release came only when a reading dropped to 30 % or below.
 
-**Cost of this loop:** about 0.094 lREACT for six reactive transactions, and under 0.00001 ETH in callback fees on Base Sepolia.
+**Cost of this loop:** about 0.088 lREACT for six reactive transactions (two of them with dual callbacks), plus a few millionths of an ETH in callback fees on each destination chain.
 
-The Unichain Sepolia vault is supported by `deploy.sh` but not deployed here, because no Unichain Sepolia faucet was available. It can be added to the live reactive contract later with `addDestination`, without redeploying anything.
+An earlier single-chain run (before the Unichain vault was added) is also on-chain: decision [`0x8b766345…38b9`](https://lasna.reactscan.net/tx/0x8b7663451fadf03650ae9bc6e81da402a3ba8939d03207c96582838633c638b9) → protection [`0xf23fb8f4…bf51`](https://sepolia.basescan.org/tx/0xf23fb8f4a294276186c52b342ec72fe6349bb8f0b4324f4630e1f9b11d81bf51).
+
+The Unichain vault was added to the live deployment with `ONLY_UNICHAIN=1 ./scripts/deploy.sh`, which deploys the vault and calls `addDestination` on the running reactive contract. Nothing else was redeployed.
 
 ## Limitations
 

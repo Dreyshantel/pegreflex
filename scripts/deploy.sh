@@ -31,17 +31,29 @@ create() { # rpc contract [constructor args...] -> prints the deployed address
   local args=(--broadcast --rpc-url "$rpc" --private-key "$PK" --value "${VALUE:-0}" "$c")
   if (($#)); then args+=(--constructor-args "$@"); fi
   local out addr
-  out=$(cd contracts && forge create "${args[@]}" 2>&1) || { echo "$out" >&2; exit 1; }
+  for attempt in 1 2 3 4 5; do
+    if out=$(cd contracts && forge create "${args[@]}" 2>&1); then break; fi
+    if [[ "$out" == *"nonce too low"* && $attempt -lt 5 ]]; then sleep $((attempt * 2)); continue; fi
+    echo "$out" >&2; exit 1
+  done
   addr=$(echo "$out" | grep -oE 'Deployed to: 0x[0-9a-fA-F]{40}' | awk '{print $3}')
   [[ -n "$addr" ]] || { echo "could not deploy $c:" >&2; echo "$out" >&2; exit 1; }
   echo "$(cast chain-id --rpc-url "$rpc") $addr $c" >> "$VERIFY_LIST"
   echo "$addr"
 }
-send() { cast send --rpc-url "$1" --private-key "$PK" "${@:2}" >/dev/null; }
+send() { # retries "nonce too low" from load-balanced public RPCs whose nodes lag a block
+  local out
+  for attempt in 1 2 3 4 5; do
+    if out=$(cast send --rpc-url "$1" --private-key "$PK" "${@:2}" 2>&1); then return 0; fi
+    if [[ "$out" == *"nonce too low"* || "$out" == *"replacement transaction underpriced"* ]]; then sleep $((attempt * 2)); continue; fi
+    echo "$out" >&2; return 1
+  done
+  echo "$out" >&2; return 1
+}
 
 VERIFY_LIST=$(mktemp)
 echo "deployer $ME, agent $AGENT"
-: > "$OUT"
+if [[ "${ONLY_UNICHAIN:-0}" != "1" ]]; then : > "$OUT"; fi
 save() { echo "$1=$2" | tee -a "$OUT"; }
 
 deploy_dest() { # rpc label -> sets RISK SAFE DESK
@@ -55,27 +67,34 @@ deploy_dest() { # rpc label -> sets RISK SAFE DESK
   send "$rpc" "$RISK" "mint(address,uint256)" "$DESK" 1000000000000000000000000
 }
 
-echo "== Base Sepolia: tokens, swap desk, oracle"
-deploy_dest "$BASE_SEPOLIA_RPC"
-save BASE_RISK_TOKEN "$RISK"; save BASE_SAFE_TOKEN "$SAFE"; save BASE_SWAP "$DESK"
-WATCHED_ASSET=$RISK
-save WATCHED_ASSET "$WATCHED_ASSET"
-ORACLE=$(create "$BASE_SEPOLIA_RPC" src/RiskOracle.sol:RiskOracle "$AGENT")
-save RISK_ORACLE "$ORACLE"
+if [[ "${ONLY_UNICHAIN:-0}" == "1" ]]; then
+  # Add a Unichain vault to an existing deployment: reuse the live reactive contract.
+  REACTIVE=${REFLEX_REACTIVE:?REFLEX_REACTIVE missing in .env}
+  : "${WATCHED_ASSET:?WATCHED_ASSET missing in .env}"
+  echo "== Using live ReflexReactive $REACTIVE, watched asset $WATCHED_ASSET"
+else
+  echo "== Base Sepolia: tokens, swap desk, oracle"
+  deploy_dest "$BASE_SEPOLIA_RPC"
+  save BASE_RISK_TOKEN "$RISK"; save BASE_SAFE_TOKEN "$SAFE"; save BASE_SWAP "$DESK"
+  WATCHED_ASSET=$RISK
+  save WATCHED_ASSET "$WATCHED_ASSET"
+  ORACLE=$(create "$BASE_SEPOLIA_RPC" src/RiskOracle.sol:RiskOracle "$AGENT")
+  save RISK_ORACLE "$ORACLE"
 
-echo "== Reactive Lasna: ReflexReactive"
-REACTIVE=$(VALUE=${REACTIVE_FUNDING:-0.5ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive \
-  $BASE_ID "$ORACLE" "$ENTER_BPS" "$EXIT_BPS" "$QUORUM" "$WINDOW_S" "$COOLDOWN_S")
-save REFLEX_REACTIVE "$REACTIVE"
+  echo "== Reactive Lasna: ReflexReactive"
+  REACTIVE=$(VALUE=${REACTIVE_FUNDING:-0.5ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive \
+    $BASE_ID "$ORACLE" "$ENTER_BPS" "$EXIT_BPS" "$QUORUM" "$WINDOW_S" "$COOLDOWN_S")
+  save REFLEX_REACTIVE "$REACTIVE"
 
-echo "== Base Sepolia: vault"
-BVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
-  "$BASE_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
-save BASE_VAULT "$BVAULT"
-send "$BASE_SEPOLIA_RPC" "$RISK" "faucet()"
-send "$BASE_SEPOLIA_RPC" "$RISK" "approve(address,uint256)" "$BVAULT" 10000000000000000000000
-send "$BASE_SEPOLIA_RPC" "$BVAULT" "deposit(uint256)" 10000000000000000000000
-send "$REACTIVE_RPC" "$REACTIVE" "addDestination(uint256,address)" $BASE_ID "$BVAULT"
+  echo "== Base Sepolia: vault"
+  BVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
+    "$BASE_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
+  save BASE_VAULT "$BVAULT"
+  send "$BASE_SEPOLIA_RPC" "$RISK" "faucet()"
+  send "$BASE_SEPOLIA_RPC" "$RISK" "approve(address,uint256)" "$BVAULT" 10000000000000000000000
+  send "$BASE_SEPOLIA_RPC" "$BVAULT" "deposit(uint256)" 10000000000000000000000
+  send "$REACTIVE_RPC" "$REACTIVE" "addDestination(uint256,address)" $BASE_ID "$BVAULT"
+fi
 
 if [[ "${SKIP_UNICHAIN:-0}" != "1" ]]; then
   echo "== Unichain Sepolia: tokens, swap desk, vault"
