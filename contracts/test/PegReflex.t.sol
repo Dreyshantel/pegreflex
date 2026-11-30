@@ -363,6 +363,53 @@ contract PegReflexTest is Test {
         assertEq(uint8(reactive.state()), uint8(ReflexReactive.RiskState.NORMAL));
     }
 
+    function _discredit(address r) internal {
+        _signal(r, 9500);
+        _skip(5);
+        _price(0.996e8);
+        _skip(20);
+        _price(0.999e8); // graded as a false alarm
+    }
+
+    function test_failSafeReleaseWhenNoTrustedModelLeft() public {
+        _discredit(mlp); // protects, then mlp is discredited
+        _discredit(naive);
+        assertLt(_rep(mlp), 5000);
+        assertLt(_rep(naive), 5000);
+        assertEq(uint8(reactive.state()), uint8(ReflexReactive.RiskState.PROTECTED));
+        _skip(10);
+        _signal(mlp, 500);
+        assertEq(uint8(reactive.state()), uint8(ReflexReactive.RiskState.PROTECTED), "released while naive still panics");
+        _signal(naive, 500); // every fresh reading is now calm
+        assertEq(uint8(reactive.state()), uint8(ReflexReactive.RiskState.NORMAL), "deadlocked");
+    }
+
+    function test_discreditedModelsCannotProtectEvenTogether() public {
+        _discredit(mlp);
+        _discredit(naive);
+        _skip(10);
+        _signal(mlp, 500);
+        _signal(naive, 500); // fail-safe release
+        uint256 n = _count(ON_RISK);
+        _skip(40);
+        _signal(mlp, 9900);
+        _signal(naive, 9900);
+        assertEq(_count(ON_RISK), n, "discredited models protected");
+    }
+
+    function test_ownerCanWithdrawReact() public {
+        vm.deal(address(reactive), 1 ether);
+        address me = address(this);
+        uint256 before = me.balance;
+        reactive.withdraw(0.4 ether);
+        assertEq(me.balance - before, 0.4 ether);
+        vm.prank(user);
+        vm.expectRevert(ReflexReactive.NotOwner.selector);
+        reactive.withdraw(0.1 ether);
+    }
+
+    receive() external payable {}
+
     // ---------------------------------------------------------------- triggers
 
     function test_sharpMoveRequestsAssessment() public {

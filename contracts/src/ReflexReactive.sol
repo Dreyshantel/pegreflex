@@ -181,7 +181,7 @@ contract ReflexReactive is AbstractReactive {
         feed = feed_;
         asset = asset_;
 
-        _setPolicy(Policy({enterBps: 7000, exitBps: 3000, quorumWeight: 6000, minRep: 5000, window: 120, cooldown: 30}));
+        _setPolicy(Policy({enterBps: 8000, exitBps: 3000, quorumWeight: 6000, minRep: 5000, window: 120, cooldown: 30}));
         _setGrading(Grading({horizon: 20, breakE8: 98_500_000, alphaBps: 3000, defaultRep: 7000}));
         _setTrigger(Trigger({moveBps: 30, devBps: 100, window: 10, cooldown: 10}));
 
@@ -340,7 +340,7 @@ contract ReflexReactive is AbstractReactive {
         Policy memory pol = policy;
         _openPrediction(r, score, observedAt, pol);
 
-        (uint256 elevatedW, uint256 calmW) = _tally(observedAt, pol);
+        (uint256 elevatedW, uint256 calmW, bool noTrustedVoice, bool allCalm) = _tally(observedAt, pol);
         uint256 rep = reputation[r].rep;
         emit SignalObserved(r, score, rep, elevatedW, calmW, observedAt);
         if (score >= pol.enterBps && rep < pol.minRep) emit AlarmDiscounted(r, score, rep, pol.minRep);
@@ -349,8 +349,13 @@ contract ReflexReactive is AbstractReactive {
         if (!cooled) return;
         if (state == RiskState.NORMAL && elevatedW >= pol.quorumWeight) {
             _transition(RiskState.PROTECTED, score, modelId, observedAt, elevatedW);
-        } else if (state == RiskState.PROTECTED && calmW >= pol.quorumWeight && elevatedW == 0) {
-            _transition(RiskState.NORMAL, score, modelId, observedAt, elevatedW);
+        } else if (state == RiskState.PROTECTED && elevatedW == 0) {
+            // Release on a trusted all-clear. Fail-safe: if no trusted model has a
+            // fresh reading, release only when every fresh reading is calm, so a set
+            // of discredited models can never trigger protection, nor hold it forever.
+            if (calmW >= pol.quorumWeight || (noTrustedVoice && allCalm)) {
+                _transition(RiskState.NORMAL, score, modelId, observedAt, elevatedW);
+            }
         }
     }
 
@@ -396,17 +401,28 @@ contract ReflexReactive is AbstractReactive {
         });
     }
 
-    function _tally(uint256 nowTs, Policy memory pol) internal view returns (uint256 elevatedW, uint256 calmW) {
+    function _tally(uint256 nowTs, Policy memory pol)
+        internal
+        view
+        returns (uint256 elevatedW, uint256 calmW, bool noTrustedVoice, bool allCalm)
+    {
+        noTrustedVoice = true;
+        allCalm = true;
+        bool anyFresh;
         uint256 n = _reporters.length;
         for (uint256 i; i < n; ++i) {
             address r = _reporters[i];
             Reading storage rd = readings[r];
             if (nowTs > uint256(rd.observedAt) + pol.window) continue; // stale
+            anyFresh = true;
+            if (rd.scoreBps > pol.exitBps) allCalm = false;
             uint256 rep = reputation[r].rep;
             if (rep < pol.minRep) continue; // discounted: no vote
+            noTrustedVoice = false;
             if (rd.scoreBps >= pol.enterBps) elevatedW += rep;
             else if (rd.scoreBps <= pol.exitBps) calmW += rep;
         }
+        if (!anyFresh) allCalm = false;
     }
 
     function _transition(RiskState to, uint256 score, bytes32 modelId, uint256 observedAt, uint256 elevatedW) internal {
@@ -480,6 +496,12 @@ contract ReflexReactive is AbstractReactive {
 
     function transferOwnership(address newOwner) external onlyOwner {
         owner = newOwner;
+    }
+
+    /// @notice Recover unused REACT (e.g. before retiring a deployment).
+    function withdraw(uint256 amount) external onlyOwner {
+        (bool ok,) = payable(owner).call{value: amount}("");
+        require(ok, "withdraw failed");
     }
 
     function _setPolicy(Policy memory p) internal {

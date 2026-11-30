@@ -8,16 +8,16 @@ It plays the role of the outside world. It publishes prices the way a
 Chainlink feed does: on a meaningful move (--deviation bps) or a heartbeat.
 The agents and the Reactive contract only ever see these on-chain prices.
 
-The "demo" scenario, at 1 s resolution:
-    0-40 s     calm peg
-    40-46 s    wobble #1: a 0.6 % liquidity dip that snaps back
-    46-110 s   calm (time for the market to grade the alarms)
-    110-116 s  wobble #2: the same dip again
-    116-170 s  calm
-    170-186 s  slow slide to 0.993
-    186-246 s  run on the peg, down to ~0.88
-    246-320 s  recovery back to 1.00
-    320-350 s  calm
+The "demo" scenario, at 1 s resolution (~4.5 min):
+    0-30 s     calm peg
+    30-36 s    wobble #1: a 0.6 % liquidity dip that snaps back
+    36-96 s    calm (time for the market to grade the alarms)
+    96-102 s   wobble #2: the same dip again
+    102-142 s  calm
+    142-158 s  slow slide to 0.993
+    158-203 s  run on the peg, down to ~0.88
+    203-253 s  recovery back to 1.00
+    253-268 s  calm
 """
 from __future__ import annotations
 
@@ -45,13 +45,13 @@ def path(name: str, seed: int = 11) -> np.ndarray:
         return 1.0 + rng.normal(0, 0.0002, n)
 
     slide = np.linspace(0.9998, 0.993, 16)
-    k = np.arange(60)
-    crash = 0.88 + (0.993 - 0.88) * np.exp(-0.12 * k) + rng.normal(0, 0.0008, 60)
-    k2 = np.arange(74)
-    recovery = 1 - (1 - crash[-1]) * np.exp(-0.08 * k2) + rng.normal(0, 0.0004, 74)
+    k = np.arange(45)
+    crash = 0.88 + (0.993 - 0.88) * np.exp(-0.12 * k) + rng.normal(0, 0.0008, 45)
+    k2 = np.arange(50)
+    recovery = 1 - (1 - crash[-1]) * np.exp(-0.1 * k2) + rng.normal(0, 0.0004, 50)
 
     if name == "demo":
-        parts = [calm(40), WOBBLE, calm(64), WOBBLE, calm(54), slide, crash, recovery, calm(30)]
+        parts = [calm(30), WOBBLE, calm(60), WOBBLE, calm(40), slide, crash, recovery, calm(15)]
     elif name == "depeg":
         parts = [calm(20), slide, crash, recovery, calm(30)]
     elif name == "wobble":
@@ -68,8 +68,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", default="demo")
     ap.add_argument("--tick", type=float, default=1.0, help="seconds per simulated second")
-    ap.add_argument("--deviation", type=float, default=5, help="publish on a move of this many bps")
-    ap.add_argument("--heartbeat", type=float, default=15, help="publish at least this often (s)")
+    ap.add_argument("--deviation", type=float, default=15, help="publish on a move of this many bps")
+    ap.add_argument("--heartbeat", type=float, default=30, help="publish at least this often (s)")
     ap.add_argument("--key-env", default="MARKET_PRIVATE_KEY")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()

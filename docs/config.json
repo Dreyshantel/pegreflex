@@ -20,21 +20,21 @@
     }
   },
   "contracts": {
-    "reactive": "0x78424520461D90f3DAE29140a8daa7F67462e490",
-    "oracle": "0x86Ef0923e3D34027eA7510d1210057FB36EE3CFB",
-    "feed": "0x26c741d9cd23a2d22b98e4012600651B2e508d81",
-    "desk": "0x32B4a58D7337F0Db84Ad1219E09D00E5519A75C6"
+    "reactive": "0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE",
+    "oracle": "0x2a947D8C86C2f10b8085978E6eb9d788102dfE45",
+    "feed": "0x3c07E21Bc7D5633a638914f253ccCBe4D3aD8acb",
+    "desk": "0x67d7a5269fa5A97c2003cA7A13E5218c3541aE06"
   },
   "vaults": [
     {
       "name": "Base Sepolia vault",
       "chain": "base",
-      "address": "0x730485018e99eb39cf50d2cf650C7fe30e71Cdc0"
+      "address": "0xc26788A2f78E10292Acde93aDce1a5f06ec0119c"
     },
     {
       "name": "Unichain Sepolia vault",
       "chain": "unichain",
-      "address": "0x965A178F8E7451F88B6fA5Fe51aed4d9Ab4F6e47"
+      "address": "0x26c741d9cd23a2d22b98e4012600651B2e508d81"
     }
   ],
   "labels": {

@@ -30,7 +30,7 @@ from .features import extract
 from .model import DEFAULT_WEIGHTS, DepegMLP, model_id
 from .prices import LiveSource, SimSource
 
-BANDS = (3000, 7000)  # mirror the Reactive policy's exit / enter thresholds
+BANDS = (3000, 8000)  # mirror the Reactive policy's exit / enter thresholds
 
 
 def should_post(score: int, last: int | None, last_t: float, now: float, heartbeat: float, delta: int) -> str | None:

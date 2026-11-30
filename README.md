@@ -14,8 +14,8 @@ The track brief asks for a model that *decides* what a reactive contract does ne
 |---|---|---|
 | **1. Reactive triggers the AI** | `ReflexReactive` subscribes to the on-chain price feed. When the price moves 0.3 % within 10 s, or sits 1 % off peg, it sends a callback to the `AssessmentDesk`: *"assess this now."* The agents answer within a second or two. | Lasna → Base Sepolia |
 | **2. The AI interprets on-chain events** | Each agent rebuilds its 30-sample price window from the feed's `AnswerUpdated` events (the same events the Reactive contract sees), runs its model, and posts a score to the `RiskOracle`, with the hash of the exact weights that produced it. | Base Sepolia |
-| **3. The AI decides, weighted by trust** | `ReflexReactive` tallies fresh scores, **weighted by each model's on-chain reputation**. With enough trusted weight above 70 % it switches to PROTECTED, and one reactive transaction calls back vaults on Base Sepolia **and** Unichain Sepolia, which swap out of the at-risk stablecoin. | Lasna → Base + Unichain |
-| **4. Reactive grades the AI** | Every alarm (≥ 70 %) and every all-clear (≤ 30 %) is a prediction: *will the price trade below 0.985 within 20 s?* The contract checks each one against the prices that follow: a hit raises reputation, a false alarm or a miss lowers it. Below the reputation floor, a model's vote counts for nothing. | Lasna |
+| **3. The AI decides, weighted by trust** | `ReflexReactive` tallies fresh scores, **weighted by each model's on-chain reputation**. With enough trusted weight at or above 80 % it switches to PROTECTED, and one reactive transaction calls back vaults on Base Sepolia **and** Unichain Sepolia, which swap out of the at-risk stablecoin. | Lasna → Base + Unichain |
+| **4. Reactive grades the AI** | Every alarm (≥ 80 %) and every all-clear (≤ 30 %) is a prediction: *will the price trade below 0.985 within 20 s?* The contract checks each one against the prices that follow: a hit raises reputation, a false alarm or a miss lowers it. Below the reputation floor, a model's vote counts for nothing. | Lasna |
 
 The demo runs two models side by side: the **neural network** and a **naive threshold model** that panics at any 0.5 % deviation. On the first liquidity wobble the naive model's false alarm still moves money, because it starts out trusted. The contract grades the call and its reputation drops. On the second wobble, the same alarm is **discounted on-chain and nothing moves**. When the real depeg comes, the trusted neural net triggers protection on both chains, and on recovery its all-clear releases the vaults even though the naive model is still panicking.
 
@@ -40,7 +40,8 @@ Producing a score is the easy part. In PegReflex everything that requires trust 
 - **When to ask.** It watches the price itself and requests assessments on sharp moves, instead of waiting for an off-chain bot to notice.
 - **Whom to believe.** Reputation is earned and lost against market outcomes, using the contract's own price stream. No operator decides which model counts.
 - **Fair grading.** One grade per alarm episode (a repeated alarm is the same call). Alarms raised after the peg has already broken earn nothing. An all-clear the model revises before the break is not counted as a miss.
-- **When to act.** Reputation-weighted quorum, hysteresis (enter ≥ 70 %, release ≤ 30 %), a freshness window and a cooldown, all in origin timestamps (Base Sepolia makes 200 ms blocks).
+- **When to act.** Reputation-weighted quorum, hysteresis (alarm ≥ 80 %, all-clear ≤ 30 %), a freshness window and a cooldown, all in origin timestamps (Base Sepolia makes 200 ms blocks).
+- **Never stuck.** Discredited models can never trigger protection. If no trusted model is left, the vaults are released only when every fresh reading is calm.
 - **Where to act.** One decision, one reactive transaction, callbacks to every registered vault on every chain.
 
 With Omni's ~1 s blocks the whole loop, from price move to AI assessment to decision to protected funds on two chains, takes a few seconds. Each vault records its own reaction latency on-chain.
@@ -56,13 +57,13 @@ With Omni's ~1 s blocks the whole loop, from price move to AI assessment to deci
 
 **Naive threshold** ([`baseline.py`](agent/pegreflex/baseline.py)): `score = clip((|1 − p| · 100 − 0.15) / 0.35, 0, 1)`. It is quick on a real depeg and wrong on every wobble, which is exactly what the reputation system should catch.
 
-On the demo market both models see the same on-chain prices:
+On the demo market both models see the same on-chain prices. Ranges come from 200 simulated runs with random block-inclusion delays and agent timing; the MLP never reached 80 % on a wobble and always alarmed on the crash:
 
 | Moment | MLP | Naive | Reactive contract |
 |---|---|---|---|
-| Wobble 1 (0.6 % dip) | 66 % | **100 %** | trusts naive (rep 70) → protects → grades it **false alarm** → rep 49 |
-| Wobble 2 | 66 % | **100 %** | naive below floor → **AlarmDiscounted**, nothing moves |
-| Slow slide to 0.993 | 68 % | 100 % | naive discounted; its call is later graded a **hit**, partial recovery of trust |
+| Wobble 1 (0.6 % dip) | 64–72 % (uncertain) | **100 %** | trusts naive (rep 70) → protects → grades it **false alarm** → rep 49 |
+| Wobble 2 | 64–72 % | **100 %** | naive below floor → **AlarmDiscounted**, nothing moves |
+| Slow slide to 0.993 | 56–70 % | 100 % | naive discounted; its call is later graded a **hit**, partial recovery of trust |
 | Run on the peg | **100 %** | 100 % | trusted MLP → **protects both chains** |
 | Recovery at 0.987 | **calm** | still 100 % | releases on the MLP's all-clear; the naive alarm does not block it |
 
@@ -105,7 +106,7 @@ cd ../agent && python -m pegreflex.agent --source sim --scenario depeg --dry-run
 
 ### 2. Fund the deployer
 
-About **0.03 Base Sepolia ETH**, **0.01 Unichain Sepolia ETH** and **3–4 lREACT**. Every price update is a reactive transaction, so v2 uses more lREACT than a score-only design: about 1.5 lREACT per full demo run.
+About **0.03 Base Sepolia ETH**, **0.01 Unichain Sepolia ETH** and **3–4 lREACT**. Every price update is a reactive transaction, so v2 uses more lREACT than a score-only design: roughly 1–1.5 lREACT per full demo run.
 
 - From faucets: Base/Unichain Sepolia faucets, then `./scripts/get-lreact.sh 0.03` (Base Sepolia ETH → lREACT).
 - With no faucet access: mine Ethereum Sepolia ETH on the [PoW faucet](https://sepolia-faucet.pk910.de/) (no sign-in), then
@@ -131,7 +132,7 @@ Four terminals, all from `agent/`:
 python -m pegreflex.watch                                                       # every hop, with tx links
 python -m pegreflex.agent --model mlp   --heartbeat 30                          # the neural net
 python -m pegreflex.agent --model naive --heartbeat 30 --key-env AGENT2_PRIVATE_KEY   # the naive model
-python -m pegreflex.market --scenario demo                                      # ~6 min of market
+python -m pegreflex.market --scenario demo                                      # ~4.5 min of market
 ```
 
 Open the dashboard (`docs/index.html` via any static server, or the GitHub Pages link) to watch prices, reputations, vaults and the event stream live.
