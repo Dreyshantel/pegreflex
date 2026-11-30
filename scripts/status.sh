@@ -17,11 +17,16 @@ flag() { [[ "${1:-0}" == "0" ]] && echo "none" || echo "$(eth "$1")  <-- UNPAID:
 echo "Reactive Lasna  ReflexReactive $REFLEX_REACTIVE"
 echo "  balance       $(cast balance --ether --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE") lREACT"
 echo "  debt          $(flag "$(call "$REACTIVE_RPC" "$SYSTEM_CONTRACT" "debt(address)(uint256)" "$REFLEX_REACTIVE")")"
-read -r st last n < <(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" \
-  "assetState(address)(uint8,uint64,uint32,address[])" "$WATCHED_ASSET" 2>/dev/null | head -3 | awk '{print $1}' | tr '\n' ' ')
-echo "  asset state   ${STATE[${st:-0}]}  (transitions ${n:-0}, last at ${last:-0})"
-echo "  policy        $(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "policy()(uint16,uint16,uint8,uint32,uint32)" | tr '\n' ' ')  (enter exit quorum window cooldown)"
+st=$(call "$REACTIVE_RPC" "$REFLEX_REACTIVE" "state()(uint8)")
+echo "  state         ${STATE[${st:-0}]}  (transitions $(call "$REACTIVE_RPC" "$REFLEX_REACTIVE" "transitions()(uint32)"), AI assessments requested $(call "$REACTIVE_RPC" "$REFLEX_REACTIVE" "assessments()(uint32)"))"
+echo "  policy        $(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "policy()(uint16,uint16,uint32,uint16,uint32,uint32)" | awk '{print $1}' | tr '\n' ' ')  (enter exit quorumWeight minRep window cooldown)"
 echo "  destinations  $(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "destinations()((uint256,address)[])")"
+echo "  desk          $(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "assessmentDesk()(uint256,address)" | tr '\n' ' ')"
+for r in $(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "reporters()(address[])" | tr -d '[],'); do
+  rep=$(cast call --rpc-url "$REACTIVE_RPC" "$REFLEX_REACTIVE" "reputation(address)(uint16,uint32,uint32,uint32,uint32)" "$r" | awk '{print $1}' | tr '\n' ' ')
+  read -r rv hits fa miss calm <<< "$rep"
+  echo "  model $r  reputation ${rv}  hits ${hits}  false alarms ${fa}  misses ${miss}"
+done
 
 vault() { # label rpc vault proxy
   [[ -n "$3" ]] || return 0

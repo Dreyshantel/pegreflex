@@ -2,7 +2,7 @@
 
 For rehearsing the full loop offline, before spending testnet funds:
 
-  1. watch RiskOracle logs on the "Base" anvil
+  1. watch RiskOracle and PriceFeed logs on the "Base" anvil
   2. deliver each one to ReflexReactive.react() on the "Lasna" anvil, sent
      from the system address (a MockSystem is placed there, which records the
      callback requests)
@@ -23,7 +23,8 @@ from dotenv import dotenv_values
 from web3 import Web3
 
 SYSTEM = "0x8888888888888888888888888888888888888888"
-TOPIC = Web3.keccak(text="RiskSignal(address,address,bytes32,uint256,uint256,uint256)")
+TOPICS = [Web3.keccak(text="RiskSignal(address,address,bytes32,uint256,uint256,uint256)"),
+          Web3.keccak(text="AnswerUpdated(int256,uint256,uint256)")]
 REACT_ABI = [{
     "type": "function", "name": "react", "stateMutability": "nonpayable", "outputs": [],
     "inputs": [{"name": "log", "type": "tuple", "components": [
@@ -58,6 +59,7 @@ def main() -> None:
         dest[uni.eth.chain_id] = (uni, env["UNICHAIN_CALLBACK_PROXY"])
 
     oracle = Web3.to_checksum_address(env["RISK_ORACLE"])
+    feed = Web3.to_checksum_address(env["PRICE_FEED"])
     reactive = lasna.eth.contract(address=Web3.to_checksum_address(env["REFLEX_REACTIVE"]), abi=REACT_ABI)
     mock = lasna.eth.contract(address=Web3.to_checksum_address(SYSTEM), abi=MOCK_ABI)
     impersonate(lasna, SYSTEM)
@@ -65,18 +67,18 @@ def main() -> None:
         impersonate(w3, Web3.to_checksum_address(proxy))
 
     cursor, delivered = base.eth.block_number, mock.functions.callbackCount().call()
-    print(f"relay up: oracle {oracle} -> reactive {reactive.address} -> chains {list(dest)}")
+    print(f"relay up: oracle {oracle} + feed {feed} -> reactive {reactive.address} -> chains {list(dest)}")
     while True:
         head = base.eth.block_number
         if head > cursor:
-            for log in base.eth.get_logs({"fromBlock": cursor + 1, "toBlock": head, "address": oracle, "topics": [TOPIC]}):
-                t = [int.from_bytes(x, "big") for x in log["topics"]]
-                rec = (base.eth.chain_id, oracle, t[0], t[1], t[2], t[3], bytes(log["data"]), log["blockNumber"],
+            for log in base.eth.get_logs({"fromBlock": cursor + 1, "toBlock": head, "address": [oracle, feed], "topics": [TOPICS]}):
+                t = [int.from_bytes(x, "big") for x in log["topics"]] + [0] * (4 - len(log["topics"]))
+                rec = (base.eth.chain_id, log["address"], t[0], t[1], t[2], t[3], bytes(log["data"]), log["blockNumber"],
                        4, int.from_bytes(log["blockHash"], "big"), int.from_bytes(log["transactionHash"], "big"),
                        log["logIndex"])
                 h = reactive.functions.react(rec).transact({"from": SYSTEM, "gas": 900_000})
                 ok = lasna.eth.wait_for_transaction_receipt(h)["status"]
-                print(f"react   <- RiskSignal block {log['blockNumber']}  status {ok}  gas {lasna.eth.get_transaction_receipt(h)['gasUsed']}")
+                print(f"react   <- {'price' if log['address'] == feed else 'signal'} block {log['blockNumber']}  status {ok}  gas {lasna.eth.get_transaction_receipt(h)['gasUsed']}")
             cursor = head
 
         n = mock.functions.callbackCount().call()

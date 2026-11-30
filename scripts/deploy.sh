@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Deploy the whole PegReflex loop to testnets:
-#   Base Sepolia      RiskOracle + demo tokens + swap desk + ReflexVault
-#   Reactive Lasna    ReflexReactive (subscribes to the oracle)
+#   Base Sepolia      RiskOracle, PriceFeed, AssessmentDesk, demo tokens + swap desk, ReflexVault
+#   Reactive Lasna    ReflexReactive (subscribes to the oracle and the price feed)
 #   Unichain Sepolia  second ReflexVault (skipped with SKIP_UNICHAIN=1)
+# Reporters: AGENT_PRIVATE_KEY runs the MLP, AGENT2_PRIVATE_KEY the naive baseline.
+# The market simulator publishes prices from the deployer key.
+# ONLY_UNICHAIN=1 adds a Unichain vault to an existing deployment.
 #
 # Usage (Git Bash):  ./scripts/deploy.sh
 # Needs: forge + cast on PATH, a filled .env, Base Sepolia ETH, Unichain
@@ -16,15 +19,9 @@ OUT=${OUT:-deployments.env}
 PK=$DEPLOYER_PRIVATE_KEY
 ME=$(cast wallet address --private-key "$PK")
 AGENT=$(cast wallet address --private-key "${AGENT_PRIVATE_KEY:-$PK}")
+AGENT2=$( [[ -n "${AGENT2_PRIVATE_KEY:-}" ]] && cast wallet address --private-key "$AGENT2_PRIVATE_KEY" || echo "")
 BASE_ID=84532
 UNI_ID=1301
-
-# Reactive policy: enter >= 70%, exit <= 30%, quorum 1, 10 min freshness, 30 s cooldown
-ENTER_BPS=${ENTER_BPS:-7000}
-EXIT_BPS=${EXIT_BPS:-3000}
-QUORUM=${QUORUM:-1}
-WINDOW_S=${WINDOW_S:-600}
-COOLDOWN_S=${COOLDOWN_S:-30}
 
 create() { # rpc contract [constructor args...] -> prints the deployed address
   local rpc=$1 c=$2; shift 2
@@ -73,27 +70,41 @@ if [[ "${ONLY_UNICHAIN:-0}" == "1" ]]; then
   : "${WATCHED_ASSET:?WATCHED_ASSET missing in .env}"
   echo "== Using live ReflexReactive $REACTIVE, watched asset $WATCHED_ASSET"
 else
-  echo "== Base Sepolia: tokens, swap desk, oracle"
+  echo "== Base Sepolia: tokens, swap desk, oracle, price feed"
   deploy_dest "$BASE_SEPOLIA_RPC"
   save BASE_RISK_TOKEN "$RISK"; save BASE_SAFE_TOKEN "$SAFE"; save BASE_SWAP "$DESK"
   WATCHED_ASSET=$RISK
   save WATCHED_ASSET "$WATCHED_ASSET"
   ORACLE=$(create "$BASE_SEPOLIA_RPC" src/RiskOracle.sol:RiskOracle "$AGENT")
   save RISK_ORACLE "$ORACLE"
+  if [[ -n "$AGENT2" ]]; then send "$BASE_SEPOLIA_RPC" "$ORACLE" "setReporter(address,bool)" "$AGENT2" true; fi
+  FEED=$(create "$BASE_SEPOLIA_RPC" src/PriceFeed.sol:PriceFeed "rUSD / USD")
+  save PRICE_FEED "$FEED"
 
   echo "== Reactive Lasna: ReflexReactive"
-  REACTIVE=$(VALUE=${REACTIVE_FUNDING:-0.5ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive \
-    $BASE_ID "$ORACLE" "$ENTER_BPS" "$EXIT_BPS" "$QUORUM" "$WINDOW_S" "$COOLDOWN_S")
+  REACTIVE=$(VALUE=${REACTIVE_FUNDING:-1ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive     $BASE_ID "$ORACLE" "$FEED" "$WATCHED_ASSET")
   save REFLEX_REACTIVE "$REACTIVE"
 
-  echo "== Base Sepolia: vault"
-  BVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
-    "$BASE_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
+  echo "== Base Sepolia: vault, assessment desk"
+  BVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault     "$BASE_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
   save BASE_VAULT "$BVAULT"
+  DESKC=$(VALUE=${DESK_FUNDING:-0.003ether} create "$BASE_SEPOLIA_RPC" src/AssessmentDesk.sol:AssessmentDesk     "$BASE_CALLBACK_PROXY" "$REACTIVE")
+  save ASSESSMENT_DESK "$DESKC"
   send "$BASE_SEPOLIA_RPC" "$RISK" "faucet()"
   send "$BASE_SEPOLIA_RPC" "$RISK" "approve(address,uint256)" "$BVAULT" 10000000000000000000000
   send "$BASE_SEPOLIA_RPC" "$BVAULT" "deposit(uint256)" 10000000000000000000000
   send "$REACTIVE_RPC" "$REACTIVE" "addDestination(uint256,address)" $BASE_ID "$BVAULT"
+  send "$REACTIVE_RPC" "$REACTIVE" "setAssessmentDesk(uint256,address)" $BASE_ID "$DESKC"
+
+  # Reporters need a little Base Sepolia ETH for gas.
+  for R in "$AGENT" "$AGENT2"; do
+    if [[ -n "$R" && "$R" != "$ME" ]]; then
+      if python -c "import sys; sys.exit(0 if float('$(cast balance --ether --rpc-url "$BASE_SEPOLIA_RPC" "$R")') < 0.001 else 1)"; then
+        send "$BASE_SEPOLIA_RPC" "$R" --value "${REPORTER_FUNDING:-0.002ether}"
+        echo "  funded reporter $R"
+      fi
+    fi
+  done
 fi
 
 if [[ "${SKIP_UNICHAIN:-0}" != "1" ]]; then

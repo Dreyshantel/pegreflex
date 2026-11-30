@@ -1,0 +1,70 @@
+{
+  "chains": {
+    "base": {
+      "rpc": "https://base-sepolia-rpc.publicnode.com",
+      "explorer": "https://sepolia.basescan.org",
+      "logSpan": 2000,
+      "lookback": 10000
+    },
+    "lasna": {
+      "rpc": "https://lasna-rpc.rnk.dev/",
+      "explorer": "https://lasna.reactscan.net",
+      "logSpan": 2000,
+      "lookback": 4000
+    },
+    "unichain": {
+      "rpc": "https://sepolia.unichain.org",
+      "explorer": "https://sepolia.uniscan.xyz",
+      "logSpan": 2000,
+      "lookback": 4000
+    }
+  },
+  "contracts": {
+    "reactive": "0x78424520461D90f3DAE29140a8daa7F67462e490",
+    "oracle": "0x86Ef0923e3D34027eA7510d1210057FB36EE3CFB",
+    "feed": "0x26c741d9cd23a2d22b98e4012600651B2e508d81",
+    "desk": "0x32B4a58D7337F0Db84Ad1219E09D00E5519A75C6"
+  },
+  "vaults": [
+    {
+      "name": "Base Sepolia vault",
+      "chain": "base",
+      "address": "0x730485018e99eb39cf50d2cf650C7fe30e71Cdc0"
+    },
+    {
+      "name": "Unichain Sepolia vault",
+      "chain": "unichain",
+      "address": "0x965A178F8E7451F88B6fA5Fe51aed4d9Ab4F6e47"
+    }
+  ],
+  "labels": {
+    "0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f": "MLP (neural net)",
+    "0xEfbCc6D3C32cE375B3b88871871ff576470001B6": "Naive threshold"
+  },
+  "selectors": {
+    "state": "0xc19d93fb",
+    "reporters": "0xf144d486",
+    "reputation": "0xb9f79451",
+    "readings": "0x04e37e57",
+    "policy": "0x0505c8c9",
+    "grading": "0x1f89e938",
+    "assessments": "0x30bb61c5",
+    "lastTransition": "0x5e8c50b7",
+    "mode": "0x295a5212",
+    "balances": "0x7bb98a68",
+    "protections": "0x01e3b846",
+    "lastLatency": "0x453e6afa"
+  },
+  "topics": {
+    "0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f": "AnswerUpdated",
+    "0xf882e7691dd9a60ea6412d8a218e3a5edd4a0dfae5325ae28970e6b8cf7b7156": "AssessmentTriggered",
+    "0x19ad0ca2fbb17a21ac02f32af6302f365a3285eee8196205c1f77f78f76f1bb9": "AssessmentRequested",
+    "0x0d859069e88a266bfdf24165134ef347d0296448ce5a05f633e951967183f3c6": "RiskSignal",
+    "0xd65b61a2402abbb1d0de8029327ddff9638162e2c832c09221b03c662c615224": "AlarmDiscounted",
+    "0xc3dfc4db96f163814370d034eb15e828ca391ce99a4c799214b42be7874b2d6d": "ModelGraded",
+    "0xf98226387faa99db1b50b2dd5ab96cb8ce1f1e46927c068b0949c720c94b4ab5": "RiskStateChanged",
+    "0x5bc6cbc14ff34c144e4c1640886271cb18865904157536caf78a1a995d6c330d": "Protected",
+    "0xa900f7c6a3973c57cb255dbd03b0d2b514ddddfb31b6f50a84fb0a0d890a239e": "Reentered"
+  },
+  "refreshMs": 4000
+}

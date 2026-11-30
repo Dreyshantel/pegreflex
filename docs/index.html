@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PegReflex · live</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #262d36; --text: #e6edf3; --muted: #8b949e;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #58a6ff; --ai: #bc8cff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 18px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; letter-spacing: .4px; }
+  .b-ok { background: rgba(63,185,80,.15); color: var(--ok); border: 1px solid rgba(63,185,80,.4); }
+  .b-bad { background: rgba(248,81,73,.15); color: var(--bad); border: 1px solid rgba(248,81,73,.45); }
+  .b-warn { background: rgba(210,153,34,.15); color: var(--warn); border: 1px solid rgba(210,153,34,.4); }
+  .b-mute { background: rgba(139,148,158,.12); color: var(--muted); border: 1px solid var(--line); }
+  .b-ai { background: rgba(188,140,255,.13); color: var(--ai); border: 1px solid rgba(188,140,255,.4); }
+  #state { font-size: 15px; padding: 6px 16px; }
+  main { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+  .span-8 { grid-column: span 8; } .span-4 { grid-column: span 4; } .span-6 { grid-column: span 6; } .span-12 { grid-column: span 12; }
+  @media (max-width: 1000px) { .span-8, .span-4, .span-6 { grid-column: span 12; } }
+  .big { font: 600 34px/1.1 var(--mono); }
+  .row { display: flex; gap: 22px; align-items: baseline; flex-wrap: wrap; }
+  .kv { color: var(--muted); font-size: 12px; } .kv b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+  svg { display: block; width: 100%; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.num { font-family: var(--mono); }
+  .rep { position: relative; height: 8px; background: #21262d; border-radius: 4px; min-width: 120px; }
+  .rep i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+  .rep .floor { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--muted); }
+  .vaults { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .vault { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .vault .name { font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .feed { max-height: 460px; overflow: auto; font-size: 13px; }
+  .ev { display: grid; grid-template-columns: 70px 120px 160px 1fr; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--line); align-items: center; }
+  .ev .t { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .ev .chain { font-size: 12px; color: var(--muted); }
+  .ev a { color: var(--accent); text-decoration: none; font-family: var(--mono); font-size: 12px; }
+  .ev .what { font-weight: 600; }
+  .loop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .loop span.n { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #0f141a; }
+  .loop span.a { color: var(--muted); }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 0 30px; }
+  #err { color: var(--bad); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PegReflex</h1>
+  <span class="sub">Neural depeg guard on Reactive Omni · Reactive Meets AI</span>
+  <span class="spacer"></span>
+  <span id="state" class="badge b-mute">loading…</span>
+  <span class="sub" id="updated"></span>
+</header>
+
+<main>
+  <section class="card span-12">
+    <div class="loop">
+      <span class="n">📈 Price feed<br><span class="muted">Base Sepolia</span></span><span class="a">→</span>
+      <span class="n">⚡ Reactive contract<br><span class="muted">Lasna · watches the price</span></span><span class="a">→ asks →</span>
+      <span class="n">🧠 AI models<br><span class="muted">MLP + naive baseline</span></span><span class="a">→ scores →</span>
+      <span class="n">⚖️ Reactive decides<br><span class="muted">reputation-weighted vote</span></span><span class="a">→</span>
+      <span class="n">🛡️ Vaults<br><span class="muted">Base + Unichain</span></span>
+      <span class="a">·</span>
+      <span class="n">📝 Reactive grades every call<br><span class="muted">against what the market did</span></span>
+    </div>
+  </section>
+
+  <section class="card span-8">
+    <h2>Market · rUSD / USD (on-chain feed)</h2>
+    <div class="row">
+      <div class="big" id="price">—</div>
+      <div class="kv">off peg <b id="dev">—</b></div>
+      <div class="kv">feed updates <b id="nupd">—</b></div>
+      <div class="kv">AI assessments requested <b id="nassess">—</b></div>
+    </div>
+    <svg id="chart" viewBox="0 0 800 220" preserveAspectRatio="none"></svg>
+    <div class="kv" style="margin-top:6px">dashed line: break level 0.985 · shaded: protection active</div>
+  </section>
+
+  <section class="card span-4">
+    <h2>Decision policy (on-chain)</h2>
+    <table id="policy"></table>
+  </section>
+
+  <section class="card span-12">
+    <h2>AI models · reputation earned on-chain</h2>
+    <table>
+      <thead><tr><th>Model</th><th>Latest score</th><th>Reputation</th><th>Vote</th><th>Hits</th><th>False alarms</th><th>Misses</th></tr></thead>
+      <tbody id="models"></tbody>
+    </table>
+    <div class="kv" style="margin-top:8px">Every alarm (≥ 70 %) and every all-clear (≤ 30 %) is checked against the price that followed. Below the reputation floor (tick mark), a model's vote counts for nothing.</div>
+  </section>
+
+  <section class="card span-6">
+    <h2>Protected vaults</h2>
+    <div class="vaults" id="vaults"></div>
+  </section>
+
+  <section class="card span-6">
+    <h2>Contracts</h2>
+    <table id="contracts"></table>
+  </section>
+
+  <section class="card span-12">
+    <h2>Live loop · every hop, with explorer links</h2>
+    <div class="feed" id="feed"><div class="muted">loading events…</div></div>
+    <div id="err"></div>
+  </section>
+</main>
+<footer>Read-only. Reads the chains directly from your browser through public RPCs · <a href="https://github.com/Dreyshantel/pegreflex">source on GitHub</a></footer>
+
+<script>
+const BPS = 10000;
+let CFG, LABELS = {};
+
+// ---------------------------------------------------------------- tiny JSON-RPC + ABI helpers
+async function rpc(url, method, params) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message);
+  return j.result;
+}
+const pad = (hex) => hex.replace(/^0x/, "").padStart(64, "0");
+const words = (hex) => (hex || "0x").replace(/^0x/, "").match(/.{64}/g) || [];
+const u = (w) => BigInt("0x" + w);
+const n = (w) => Number(u(w));
+const addrOf = (w) => "0x" + w.slice(24);
+async function call(chain, to, sel, args = []) {
+  const data = sel + args.map(pad).join("");
+  return words(await rpc(CFG.chains[chain].rpc, "eth_call", [{ to, data }, "latest"]));
+}
+// Function selectors and event topics are computed by scripts/dashboard_config.py
+// and loaded from config.json, so no hash is hand-written here.
+const SEL = {};
+const TOPIC = {};
+
+// ---------------------------------------------------------------- formatting
+const fmtP = (e8) => (e8 / 1e8).toFixed(4);
+const pct = (bps) => (bps / 100).toFixed(bps % 100 ? 1 : 0) + "%";
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const hhmmss = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour12: false });
+const label = (a) => LABELS[a.toLowerCase()] || short(a);
+const link = (chain, kind, h) => `<a href="${CFG.chains[chain].explorer}/${kind}/${h}" target="_blank" rel="noopener">${short(h)}</a>`;
+
+// ---------------------------------------------------------------- data
+async function logs(chain, address, fromBack) {
+  const c = CFG.chains[chain];
+  const head = parseInt(await rpc(c.rpc, "eth_blockNumber", []), 16);
+  const span = c.logSpan || 2000, total = fromBack || span;
+  let out = [];
+  for (let to = head; to > head - total; to -= span) {
+    const from = Math.max(0, to - span + 1, head - total + 1);
+    out = out.concat(await rpc(c.rpc, "eth_getLogs", [{ address, fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]));
+  }
+  return out;
+}
+async function blockTime(chain, bn, cache) {
+  if (cache[bn]) return cache[bn];
+  const b = await rpc(CFG.chains[chain].rpc, "eth_getBlockByNumber", [bn, false]);
+  return (cache[bn] = parseInt(b.timestamp, 16));
+}
+
+function decode(chain, log) {
+  const t = log.topics, d = words(log.data), name = TOPIC[t[0]];
+  if (!name) return null;
+  const e = { chain, name, tx: log.transactionHash, bn: log.blockNumber };
+  switch (name) {
+    case "AnswerUpdated": e.price = Number(BigInt.asIntN(256, u(pad(t[1])))); e.ts = n(d[0]); e.text = `price ${fmtP(e.price)}`; e.quiet = true; break;
+    case "AssessmentTriggered": e.ts = n(d[3]); e.text = `price ${fmtP(n(d[0]))}, moved ${n(d[1])} bps → <b>asks the AI</b>`; e.cls = "b-ai"; break;
+    case "AssessmentRequested": e.ts = n(d[2]); e.text = `request #${n(pad(t[1]))} reaches the agents · ${n(d[3])}s after the move`; e.cls = "b-ai"; break;
+    case "RiskSignal": e.ts = n(d[2]); e.text = `<b>${label(addrOf(pad(t[2])))}</b> scores ${pct(n(d[0]))} at ${fmtP(n(d[1]))}`; break;
+    case "AlarmDiscounted": e.text = `<b>${label(addrOf(pad(t[1])))}</b> alarm ${pct(n(d[0]))} ignored · reputation ${pct(n(d[1]))} below floor`; e.cls = "b-warn"; break;
+    case "ModelGraded": { const g = ["HIT", "FALSE ALARM", "MISS", "CORRECT"][n(pad(t[2]))];
+      e.text = `<b>${label(addrOf(pad(t[1])))}</b> ${g} (called ${pct(n(d[0]))}) · reputation → ${pct(n(d[2]))}`; e.cls = g === "HIT" ? "b-ok" : "b-warn"; break; }
+    case "RiskStateChanged": { const to = n(pad(t[2])) ? "PROTECTED" : "NORMAL";
+      e.ts = n(d[2]); e.text = `<b>${n(pad(t[1])) ? "PROTECTED" : "NORMAL"} → ${to}</b> · vote weight ${pct(n(d[3]))} · ${n(d[4])} callbacks`; e.cls = to === "PROTECTED" ? "b-bad" : "b-ok"; e.to = to; break; }
+    case "Protected": e.ts = n(d[4]); e.text = `swapped ${(n(d[0]) / 1e18).toLocaleString()} → ${(n(d[1]) / 1e18).toLocaleString()} safe · <b>latency ${n(d[5])}s</b>`; e.cls = "b-bad"; break;
+    case "Reentered": e.text = `re-entered ${(n(d[0]) / 1e18).toLocaleString()}`; e.cls = "b-ok"; break;
+  }
+  return e;
+}
+
+// ---------------------------------------------------------------- render
+function chart(points, protectedSpans) {
+  const svg = document.getElementById("chart"); const W = 800, H = 220, P = 8;
+  if (points.length < 2) { svg.innerHTML = `<text x="10" y="30" fill="#8b949e">waiting for prices…</text>`; return; }
+  const t0 = points[0].ts, t1 = Math.max(points.at(-1).ts, Date.now() / 1000);
+  const lo = Math.min(0.975, ...points.map(p => p.p)), hi = Math.max(1.005, ...points.map(p => p.p));
+  const X = (t) => P + (W - 2 * P) * (t - t0) / Math.max(1, t1 - t0), Y = (p) => H - P - (H - 2 * P) * (p - lo) / (hi - lo);
+  let d = `M${X(points[0].ts)},${Y(points[0].p)}`;
+  for (let i = 1; i < points.length; i++) d += ` H${X(points[i].ts)} V${Y(points[i].p)}`;
+  d += ` H${X(t1)}`;
+  const spans = protectedSpans.map(([a, b]) => `<rect x="${X(Math.max(a, t0))}" y="0" width="${Math.max(2, X(b ?? t1) - X(Math.max(a, t0)))}" height="${H}" fill="rgba(248,81,73,.12)"/>`).join("");
+  svg.innerHTML = `${spans}
+    <line x1="0" x2="${W}" y1="${Y(1)}" y2="${Y(1)}" stroke="#30363d"/>
+    <line x1="0" x2="${W}" y1="${Y(0.985)}" y2="${Y(0.985)}" stroke="#f85149" stroke-dasharray="5 5" opacity=".7"/>
+    <text x="${W - 4}" y="${Y(1) - 4}" fill="#8b949e" font-size="11" text-anchor="end">1.000</text>
+    <text x="${W - 4}" y="${Y(0.985) - 4}" fill="#f85149" font-size="11" text-anchor="end">0.985</text>
+    <path d="${d}" fill="none" stroke="#58a6ff" stroke-width="2"/>`;
+}
+
+async function refresh() {
+  const R = CFG.contracts.reactive, L = "lasna", B = "base";
+  // ---- reactive state
+  const [st] = await call(L, R, SEL.state);
+  const stEl = document.getElementById("state");
+  stEl.textContent = n(st) ? "PROTECTED" : "NORMAL";
+  stEl.className = "badge " + (n(st) ? "b-bad" : "b-ok");
+  const pol = await call(L, R, SEL.policy), gr = await call(L, R, SEL.grading), [as] = await call(L, R, SEL.assessments);
+  document.getElementById("nassess").textContent = n(as);
+  const floor = n(pol[3]);
+  document.getElementById("policy").innerHTML = [
+    ["Alarm at or above", pct(n(pol[0]))], ["All-clear at or below", pct(n(pol[1]))],
+    ["Vote weight needed to act", pct(n(pol[2]))], ["Reputation floor", pct(floor)],
+    ["Reading stays fresh", n(pol[4]) + " s"], ["Cooldown between decisions", n(pol[5]) + " s"],
+    ["Calls graded over", n(gr[0]) + " s"], ["Peg counts as broken below", fmtP(n(gr[1]))],
+    ["Ask the AI on a move of", "0.3 % in 10 s, or 1 % off peg"],
+  ].map(([k, v]) => `<tr><td class="muted">${k}</td><td class="num">${v}</td></tr>`).join("");
+
+  // ---- models
+  const rw = await call(L, R, SEL.reporters); const count = n(rw[1]);
+  const reps = rw.slice(2, 2 + count).map(addrOf);
+  const rows = [];
+  for (const a of reps) {
+    const rep = await call(L, R, SEL.reputation, [a]); const rd = await call(L, R, SEL.readings, [a]);
+    const r = n(rep[0]), trusted = r >= floor;
+    const col = r >= 7000 ? "var(--ok)" : r >= floor ? "var(--warn)" : "var(--bad)";
+    rows.push(`<tr><td><b>${label(a)}</b><br><span class="muted">${short(a)}</span></td>
+      <td class="num">${pct(n(rd[0]))}<br><span class="muted">${n(rd[1]) ? hhmmss(n(rd[1])) : ""}</span></td>
+      <td><div class="num" style="margin-bottom:4px">${pct(r)}</div><div class="rep"><i style="width:${r / 100}%;background:${col}"></i><span class="floor" style="left:${floor / 100}%"></span></div></td>
+      <td><span class="badge ${trusted ? "b-ok" : "b-warn"}">${trusted ? "counts" : "discounted"}</span></td>
+      <td class="num">${n(rep[1])}</td><td class="num">${n(rep[2])}</td><td class="num">${n(rep[3])}</td></tr>`);
+  }
+  document.getElementById("models").innerHTML = rows.join("") || `<tr><td colspan="7" class="muted">no model has reported yet</td></tr>`;
+
+  // ---- vaults
+  const vs = [];
+  for (const v of CFG.vaults) {
+    const [m] = await call(v.chain, v.address, SEL.mode), bal = await call(v.chain, v.address, SEL.balances);
+    const [pr] = await call(v.chain, v.address, SEL.protections), [lat] = await call(v.chain, v.address, SEL.lastLatency);
+    const prot = n(m) === 1;
+    vs.push(`<div class="vault"><div class="name">${v.name}<span class="badge ${prot ? "b-bad" : "b-ok"}">${prot ? "PROTECTED" : "ACTIVE"}</span></div>
+      <div class="kv">at-risk rUSD <b>${(Number(u(bal[0])) / 1e18).toLocaleString()}</b></div>
+      <div class="kv">safe sUSD <b>${(Number(u(bal[1])) / 1e18).toLocaleString()}</b></div>
+      <div class="kv">protections <b>${n(pr)}</b> · last reaction <b>${n(lat)} s</b></div>
+      <div class="kv">${link(v.chain, "address", v.address)}</div></div>`);
+  }
+  document.getElementById("vaults").innerHTML = vs.join("");
+  const C = CFG.contracts;
+  document.getElementById("contracts").innerHTML = [
+    ["ReflexReactive", "Reactive Lasna", "lasna", C.reactive, "decides, grades, asks the AI"],
+    ["RiskOracle", "Base Sepolia", "base", C.oracle, "model scores land here"],
+    ["PriceFeed", "Base Sepolia", "base", C.feed, "Chainlink-style feed"],
+    ["AssessmentDesk", "Base Sepolia", "base", C.desk, "Reactive's requests to the AI"],
+    ...CFG.vaults.map(v => ["ReflexVault", v.name.replace(" vault", ""), v.chain, v.address, "callback: protect / re-enter"]),
+  ].map(([n_, ch, key, a, what]) => `<tr><td><b>${n_}</b><br><span class="muted">${what}</span></td><td class="muted">${ch}</td><td>${link(key, "address", a)}</td></tr>`).join("");
+
+  // ---- events
+  const cache = {}; let evs = [];
+  const sources = [
+    ["base", [CFG.contracts.oracle, CFG.contracts.feed, CFG.contracts.desk, ...CFG.vaults.filter(v => v.chain === "base").map(v => v.address)], CFG.chains.base.lookback],
+    ["lasna", [R], CFG.chains.lasna.lookback],
+    ...CFG.vaults.filter(v => v.chain === "unichain").map(v => ["unichain", [v.address], CFG.chains.unichain.lookback]),
+  ];
+  for (const [chain, addrs, back] of sources) {
+    for (const l of await logs(chain, addrs, back)) { const e = decode(chain, l); if (e) evs.push(e); }
+  }
+  for (const e of evs) if (!e.ts) e.ts = await blockTime(e.chain, e.bn, cache[e.chain] ??= {});
+  evs.sort((a, b) => a.ts - b.ts || (a.chain < b.chain ? -1 : 1));
+
+  const prices = evs.filter(e => e.name === "AnswerUpdated").map(e => ({ ts: e.ts, p: e.price / 1e8 }));
+  const spans = []; for (const e of evs.filter(e => e.name === "RiskStateChanged")) {
+    if (e.to === "PROTECTED") spans.push([e.ts, null]); else if (spans.length && spans.at(-1)[1] === null) spans.at(-1)[1] = e.ts; }
+  chart(prices, spans);
+  if (prices.length) {
+    const p = prices.at(-1).p;
+    document.getElementById("price").textContent = p.toFixed(4);
+    document.getElementById("price").style.color = p < 0.985 ? "var(--bad)" : Math.abs(1 - p) > 0.003 ? "var(--warn)" : "var(--text)";
+    document.getElementById("dev").textContent = (Math.abs(1 - p) * 100).toFixed(2) + " %";
+  }
+  document.getElementById("nupd").textContent = prices.length;
+
+  const chainName = { base: "Base Sepolia", lasna: "Reactive Lasna", unichain: "Unichain Sepolia" };
+  document.getElementById("feed").innerHTML = evs.filter(e => !e.quiet).reverse().slice(0, 120).map(e =>
+    `<div class="ev"><span class="t">${hhmmss(e.ts)}</span><span class="chain">${chainName[e.chain]}</span>
+     <span><span class="badge ${e.cls || "b-mute"}">${e.name}</span></span>
+     <span>${e.text} · ${link(e.chain, "tx", e.tx)}</span></div>`).join("") || `<div class="muted">no events in the lookback window</div>`;
+  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString([], { hour12: false });
+}
+
+async function main() {
+  CFG = await (await fetch("config.json", { cache: "no-store" })).json();
+  LABELS = Object.fromEntries(Object.entries(CFG.labels || {}).map(([a, l]) => [a.toLowerCase(), l]));
+  Object.assign(TOPIC, CFG.topics);
+  Object.assign(SEL, CFG.selectors || {});
+  const loop = async () => {
+    try { await refresh(); document.getElementById("err").textContent = ""; }
+    catch (e) { document.getElementById("err").textContent = "RPC hiccup: " + e.message + " (retrying)"; }
+    setTimeout(loop, CFG.refreshMs || 5000);
+  };
+  loop();
+}
+main();
+</script>
+</body>
+</html>
