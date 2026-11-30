@@ -33,10 +33,12 @@ create() { # rpc contract [constructor args...] -> prints the deployed address
   out=$(cd contracts && forge create "${args[@]}" 2>&1) || { echo "$out" >&2; exit 1; }
   addr=$(echo "$out" | grep -oE 'Deployed to: 0x[0-9a-fA-F]{40}' | awk '{print $3}')
   [[ -n "$addr" ]] || { echo "could not deploy $c:" >&2; echo "$out" >&2; exit 1; }
+  echo "$(cast chain-id --rpc-url "$rpc") $addr $c" >> "$VERIFY_LIST"
   echo "$addr"
 }
 send() { cast send --rpc-url "$1" --private-key "$PK" "${@:2}" >/dev/null; }
 
+VERIFY_LIST=$(mktemp)
 echo "deployer $ME, agent $AGENT"
 : > "$OUT"
 save() { echo "$1=$2" | tee -a "$OUT"; }
@@ -85,6 +87,18 @@ if [[ "${SKIP_UNICHAIN:-0}" != "1" ]]; then
   send "$UNICHAIN_SEPOLIA_RPC" "$RISK" "approve(address,uint256)" "$UVAULT" 10000000000000000000000
   send "$UNICHAIN_SEPOLIA_RPC" "$UVAULT" "deposit(uint256)" 10000000000000000000000
   send "$REACTIVE_RPC" "$REACTIVE" "addDestination(uint256,address)" $UNI_ID "$UVAULT"
+fi
+
+# Publish source on Sourcify so judges can read the code on the explorers (non-fatal).
+if [[ "${VERIFY:-1}" == "1" ]]; then
+  echo "== Verifying sources on Sourcify"
+  while read -r cid addr c; do
+    if (cd contracts && forge verify-contract --verifier sourcify --chain-id "$cid" "$addr" "$c" >/dev/null 2>&1); then
+      echo "  verified ${c##*:} $addr (chain $cid)"
+    else
+      echo "  could not verify ${c##*:} $addr (chain $cid); retry: cd contracts && forge verify-contract --verifier sourcify --chain-id $cid $addr $c"
+    fi
+  done < "$VERIFY_LIST"
 fi
 
 # Copy every address into the env file so the agent and watcher pick them up.
