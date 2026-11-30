@@ -109,6 +109,13 @@ python -m pegreflex.agent --source sim --scenario depeg --dry-run  # see the mod
 | Unichain Sepolia | ~0.01 ETH | any Unichain Sepolia faucet, or set `SKIP_UNICHAIN=1` |
 | Reactive Lasna | ~1 lREACT | `./scripts/get-lreact.sh 0.015` (sends 0.015 Base Sepolia ETH, returns 1.5 lREACT) |
 
+No Base Sepolia faucet available? Mine Ethereum Sepolia ETH on the [PoW faucet](https://sepolia-faucet.pk910.de/) (no sign-in, ≥ 0.05 SepETH), then:
+
+```bash
+./scripts/fund-from-sepolia.sh lreact 0.012   # 1.2 lREACT on Lasna
+./scripts/fund-from-sepolia.sh bridge 0.03    # Base Sepolia ETH via Base's official bridge
+```
+
 ```bash
 ./scripts/preflight.sh      # every line should say ok
 ```
