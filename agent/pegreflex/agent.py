@@ -63,7 +63,7 @@ def main() -> None:
     poster = None
     asset = a.asset or env("WATCHED_ASSET", "0x0000000000000000000000000000000000000001")
     if not a.dry_run:
-        poster = OraclePoster(env("BASE_SEPOLIA_RPC"), env("RISK_ORACLE"), env("AGENT_PRIVATE_KEY"))
+        poster = OraclePoster(env("BASE_SEPOLIA_RPC"), env("RISK_ORACLE"), env("AGENT_PRIVATE_KEY", "") or env("DEPLOYER_PRIVATE_KEY"))
         print(f"reporter {poster.acct.address} -> oracle {poster.oracle.address} (chain {poster.chain_id})")
     print(f"model {model.meta.get('name')} id 0x{mid.hex()[:16]}…  val_auc {model.meta.get('val_auc')}")
 

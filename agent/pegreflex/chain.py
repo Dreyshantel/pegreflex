@@ -53,7 +53,7 @@ class OraclePoster:
 
 
 def env(name: str, default: str | None = None) -> str:
-    v = os.getenv(name, default)
+    v = os.getenv(name) or default  # an empty value in .env counts as unset
     if v is None:
         raise SystemExit(f"missing env var {name} (see .env.example)")
     return v

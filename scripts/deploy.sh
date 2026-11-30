@@ -9,6 +9,7 @@
 # Sepolia ETH (unless skipped) and lREACT on Lasna (see README "Funding").
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$HOME/.foundry/bin:$PATH"
 set -a; source "${ENV_FILE:-.env}"; set +a
 
 OUT=${OUT:-deployments.env}
