@@ -47,9 +47,9 @@ need() { # label rpc addr min unit
   local b; b=$(bal "$2" "$3")
   if python -c "import sys; sys.exit(0 if float('$b') >= $4 else 1)"; then pass "$1 $4 $5 -> $b"; else fail "$1 $4 $5 -> $b"; fi
 }
-need "Lasna    deployer" "$REACTIVE_RPC" "$ME" 1.5 lREACT
-need "Base     deployer" "$BASE_SEPOLIA_RPC" "$ME" 0.03 ETH
-[[ "${SKIP_UNICHAIN:-0}" == 1 ]] || need "Unichain deployer" "$UNICHAIN_SEPOLIA_RPC" "$ME" 0.025 ETH
+need "Lasna    deployer" "$REACTIVE_RPC" "$ME" 0.8 lREACT
+need "Base     deployer" "$BASE_SEPOLIA_RPC" "$ME" 0.008 ETH
+[[ "${SKIP_UNICHAIN:-0}" == 1 ]] || need "Unichain deployer" "$UNICHAIN_SEPOLIA_RPC" "$ME" 0.008 ETH
 if [[ "$AG" != "$ME" ]]; then need "Base     agent   " "$BASE_SEPOLIA_RPC" "$AG" 0.002 ETH; fi
 
 echo "Build"
@@ -57,5 +57,5 @@ echo "Build"
 
 echo
 if [[ $ok == 0 ]]; then echo "All good: run ./scripts/deploy.sh"; else
-  echo "Fix the FAIL lines above. Low on lREACT? ./scripts/get-lreact.sh 0.03   (0.03 Base ETH -> 3 lREACT)"; fi
+  echo "Fix the FAIL lines above. Low on lREACT? ./scripts/get-lreact.sh 0.015   (0.015 Base ETH -> 1.5 lREACT)"; fi
 exit $ok

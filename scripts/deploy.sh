@@ -63,12 +63,12 @@ ORACLE=$(create "$BASE_SEPOLIA_RPC" src/RiskOracle.sol:RiskOracle "$AGENT")
 save RISK_ORACLE "$ORACLE"
 
 echo "== Reactive Lasna: ReflexReactive"
-REACTIVE=$(VALUE=${REACTIVE_FUNDING:-1ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive \
+REACTIVE=$(VALUE=${REACTIVE_FUNDING:-0.5ether} create "$REACTIVE_RPC" src/ReflexReactive.sol:ReflexReactive \
   $BASE_ID "$ORACLE" "$ENTER_BPS" "$EXIT_BPS" "$QUORUM" "$WINDOW_S" "$COOLDOWN_S")
 save REFLEX_REACTIVE "$REACTIVE"
 
 echo "== Base Sepolia: vault"
-BVAULT=$(VALUE=${VAULT_FUNDING:-0.02ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
+BVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$BASE_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
   "$BASE_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
 save BASE_VAULT "$BVAULT"
 send "$BASE_SEPOLIA_RPC" "$RISK" "faucet()"
@@ -80,7 +80,7 @@ if [[ "${SKIP_UNICHAIN:-0}" != "1" ]]; then
   echo "== Unichain Sepolia: tokens, swap desk, vault"
   deploy_dest "$UNICHAIN_SEPOLIA_RPC"
   save UNI_RISK_TOKEN "$RISK"; save UNI_SAFE_TOKEN "$SAFE"; save UNI_SWAP "$DESK"
-  UVAULT=$(VALUE=${VAULT_FUNDING:-0.02ether} create "$UNICHAIN_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
+  UVAULT=$(VALUE=${VAULT_FUNDING:-0.005ether} create "$UNICHAIN_SEPOLIA_RPC" src/ReflexVault.sol:ReflexVault \
     "$UNICHAIN_CALLBACK_PROXY" "$REACTIVE" "$WATCHED_ASSET" "$RISK" "$SAFE" "$DESK" true)
   save UNICHAIN_VAULT "$UVAULT"
   send "$UNICHAIN_SEPOLIA_RPC" "$RISK" "faucet()"

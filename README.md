@@ -105,9 +105,9 @@ python -m pegreflex.agent --source sim --scenario depeg --dry-run  # see the mod
 
 | Chain | Needed | Where |
 |---|---|---|
-| Base Sepolia | ~0.07 ETH (deploy + ETH to swap for lREACT) | any Base Sepolia faucet |
-| Unichain Sepolia | ~0.03 ETH | any Unichain Sepolia faucet, or set `SKIP_UNICHAIN=1` |
-| Reactive Lasna | ~1.5 lREACT | `./scripts/get-lreact.sh 0.03` (sends 0.03 Base Sepolia ETH, returns 3 lREACT) |
+| Base Sepolia | ~0.03 ETH (0.015 is swapped for lREACT; deploying costs under 0.001 at current gas) | any Base Sepolia faucet |
+| Unichain Sepolia | ~0.01 ETH | any Unichain Sepolia faucet, or set `SKIP_UNICHAIN=1` |
+| Reactive Lasna | ~1 lREACT | `./scripts/get-lreact.sh 0.015` (sends 0.015 Base Sepolia ETH, returns 1.5 lREACT) |
 
 ```bash
 ./scripts/preflight.sh      # every line should say ok
