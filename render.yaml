@@ -1,0 +1,13 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# New > Blueprint > pick this repo > Apply. Serves the live dashboard in docs/
+# as a free static site; it reads the chains from the visitor's browser.
+services:
+  - type: web
+    name: pegreflex
+    runtime: static
+    buildCommand: echo "static dashboard, nothing to build"
+    staticPublishPath: ./docs
+    headers:
+      - path: /config.json
+        name: Cache-Control
+        value: no-cache
