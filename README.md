@@ -244,7 +244,7 @@ Reporters: MLP `0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f`, naive `0xEfbCc6D3C3
 
 ### The recorded story, on-chain
 
-Recorded with `python -m pegreflex.watch` across two runs of `--scenario demo` on the deployment above.
+Recorded across three runs on the deployment above: two of `--scenario demo` (watched with `python -m pegreflex.watch`), and one started from the app's demo runner.
 
 **Act 1: a trusted model raises a false alarm, and pays for it** (run 1)
 
@@ -272,7 +272,32 @@ Recorded with `python -m pegreflex.watch` across two runs of `--scenario demo` o
 | Recovery: MLP's all-clear (0.05 %) → `PROTECTED → NORMAL` | Base → Lasna | [`0x68c78a7e…f697`](https://sepolia.basescan.org/tx/0x68c78a7e58151f5ffd237e80ee6c2c7fe20de60ab2d1f14be4fb525cbe0cf697) → [`0x9d6b2d05…412b`](https://lasna.reactscan.net/tx/0x9d6b2d055476fe639f9a2d7a8936949d178abda76086e28ddc2867d082ee412b) |
 | Both vaults re-enter (`Reentered`) | Base · Unichain | [`0x44d09c4d…faf4`](https://sepolia.basescan.org/tx/0x44d09c4d0fd3baaa22957554b7e792b822b7f17deabacb36f33de99b33dcfaf4) · [`0xffc91fa2…0fe1`](https://sepolia.uniscan.xyz/tx/0xffc91fa24f08a4292d9927e6b073a3e99302044c0a0ccf10d3c64010baa90fe1) |
 
-Final reputations after both runs: **MLP 70 (0 false alarms, 0 misses)**, naive 54 (1 hit, 2 false alarms). Reactive requested 14 AI assessments, and each vault reacted 1–2 s after the model's observation. The two runs cost about 2.2 lREACT in total, mostly the reactive transaction for every price update.
+**Act 3: the structured-AI pipeline, started from the demo runner** (run 3, `POST /api/demo/trigger {"scenario":"depeg"}`, run `df611a713795`)
+
+Every row is a separate on-chain transaction, and each receipt was checked with `eth_getTransactionReceipt` (status 1).
+
+| # | Step | Chain | Tx |
+|---|---|---|---|
+| 1 | Origin: the price move that makes Reactive ask (`AnswerUpdated`) | Base Sepolia | [`0x83b395bd…6042`](https://sepolia.basescan.org/tx/0x83b395bda29d022d326124199c37d2e56751253383f00c7cfef1a808ed0a6042) |
+| 2 | Reactive asks the AI (`AssessmentTriggered`). The same tx grades the naive model's earlier slide alarm a **HIT** (rep 37.8 → 56.5) | Reactive Lasna | [`0x5762f48e…690a`](https://lasna.reactscan.net/tx/0x5762f48e3016183a07570d0b73d811386d7fc7c576e89a6d411f9ea00aa0690a) |
+| 3 | Callback reaches the AI (`AssessmentRequested`) | Base Sepolia | [`0x2b6ea331…6831`](https://sepolia.basescan.org/tx/0x2b6ea331341af666262f20dc401467da37833b2ca58b0ac7f24dccd435ae6831) |
+| 4 | Neural net posts its validated assessment: **CRITICAL · 100 % · PROTECT** (`RiskSignal`) | Base Sepolia | [`0x13d8ba9b…bb28`](https://sepolia.basescan.org/tx/0x13d8ba9b954f2101bd11853dafc963b9fbefe1d299ea77d720d4c7dfa2c1bb28) |
+| 5 | Reactive decides `NORMAL → PROTECTED`, 2 callbacks (`RiskStateChanged`) | Reactive Lasna | [`0x658b8313…5eb0`](https://lasna.reactscan.net/tx/0x658b831315596f537d8562ed30db4400a004c7f1014ce8937656b6617c695eb0) |
+| 6a | Vault protected (`Protected`, latency 0 s) | Base Sepolia | [`0xf545e48d…f30e`](https://sepolia.basescan.org/tx/0xf545e48d24077bcdff1454eb9459ae17d7a53350ba22fbd133d2c507a6c2f30e) |
+| 6b | Vault protected (`Protected`, latency 1 s) | Unichain Sepolia | [`0x9d03ced7…acf9`](https://sepolia.uniscan.xyz/tx/0x9d03ced715937e159e12ff2ffc3f2dc2a03252526f3a3d3d52e5f5008e64acf9) |
+| 7 | Recovery: validated LOW assessment → `PROTECTED → NORMAL` | Base → Lasna | [`0x127f2791…7cb5`](https://sepolia.basescan.org/tx/0x127f27913cede2cb2266b17d986ce45ab98223684ba3fec3414d3ff7751e7cb5) → [`0xaab5549e…5f98`](https://lasna.reactscan.net/tx/0xaab5549e051508bea99068c287b91a682932ad04ac25e1bc4edf395fe1e15f98) |
+| 8 | Vaults re-enter (`Reentered`) | Base · Unichain | [`0xea745091…4240`](https://sepolia.basescan.org/tx/0xea7450916aad2360d467058bacde0d86e74c9daba8d1ad158ebba7131cbf4240) · [`0x718d949d…7b04`](https://sepolia.uniscan.xyz/tx/0x718d949dcd31a7388c46feb791fc3796d01b5bfb143b8d99224a57604ba57b04) |
+
+From the price move to both vaults protected took **8 s end to end**. The run itself:
+- 42 origin price updates;
+- **12 AI assessments requested by Reactive, all 12 callbacks delivered**;
+- 34 scores posted, every one a schema-validated assessment, with **0 inferences rejected**;
+- 2 alarms discounted and 2 calls graded;
+- 4/4 vault callbacks delivered.
+
+The audit log holds the validated JSON behind step 4: `riskLevel: CRITICAL`, `riskScore: 10000`, `recommendedAction: PROTECT`, indicators `DEVIATION_ABOVE_0_5PCT, PEG_BROKEN_1_5PCT, FAST_DECLINE, HIGH_VOLATILITY, DRAWDOWN_ABOVE_0_5PCT, SUSTAINED_BELOW_0_995`, inference 0.46 ms.
+
+Final reputations after all three runs: **MLP 70 (0 false alarms, 0 misses)**, naive 56.5 (2 hits, 3 false alarms). Reactive requested 14 AI assessments, and each vault reacted 1–2 s after the model's observation. The two runs cost about 2.2 lREACT in total, mostly the reactive transaction for every price update.
 
 Earlier v1 deployments (score-only design) are retired; their transactions remain on-chain.
 
