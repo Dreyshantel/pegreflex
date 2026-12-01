@@ -1,5 +1,6 @@
 // Overview: what PegReflex is, whether it is running, and the latest full execution.
-import { store, on, metrics, health, label, pct, price, ago, chainName, CFG } from "../core.js";
+import { store, on, metrics, health, label, pct, price, ago, chainName, CFG, backend } from "../core.js";
+import { demoHtml, bindDemo, resumeDemo } from "./demo.js";
 import { NET_HASH } from "../model.js";
 import { esc, icon, chip, dot, hash, term, card, skeleton, empty, when } from "../ui.js";
 import { describe, lifecycle } from "../narrate.js";
@@ -30,7 +31,9 @@ function statusGrid() {
     const h = health[ch];
     items.push([h ? (h.ok ? "ok" : "error") : "pending", `RPC · ${chainName(ch)} (${CFG.chains[ch].chainId})`, h ? (h.ok ? `reachable · ${h.ms} ms · block ${h.head ?? "–"}` : `unreachable: ${h.error}`) : "connecting…"]);
   }
-  items.push(["info", "Backend services", "none by design: this page reads the three chains directly from your browser through public RPCs and holds no keys"]);
+  items.push([backend.state === "connected" ? "ok" : "idle", "Local backend (optional)", backend.state === "connected"
+    ? `connected · v${backend.info.version} · demo runner ${backend.info.demoEnabled ? "enabled" : "disabled"}`
+    : "not connected: on-chain data does not depend on it; it only runs demos from the operator's machine"]);
   return `<div class="status">${items.map(([t, b, d]) => `<div>${dot(t)}<b>${esc(b)}</b><span class="d">${esc(d)}</span></div>`).join("")}</div>`;
 }
 
@@ -86,6 +89,7 @@ export default {
         it earned against real outcomes, and moves funds only on trusted votes. No keeper, no hot keys.</p>
       <div class="grid">
         <div class="g12">${card(`${icon("pipeline")} Latest execution · origin event → AI → Reactive → callbacks`, railHtml(), `<span class="r">click a step for its transaction</span>`)}</div>
+        <div class="g12">${card(`${icon("play")} Run Risk Detection Demo`, `<div id="ovDemo">${demoHtml()}</div>`, `<span class="r">real testnet transactions</span>`)}</div>
         <div class="g12">${card(`${icon("feed")} Metrics · counted from on-chain events`, `<div id="ovMetrics">${metricsHtml()}</div>`)}</div>
         <div class="g7">${card(`${icon("overview")} System status`, `<div id="ovStatus">${statusGrid()}</div>`, `<span class="r">every status is read live</span>`)}</div>
         <div class="g5">${card(`${icon("events")} Recent activity`, feedHtml(), `<a class="r" href="#/events">all events →</a>`)}</div>
@@ -104,10 +108,13 @@ export default {
         n.onclick = open; n.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } };
       });
       el.querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => openEvent(store.events.find((e) => e.id === b.dataset.ev)));
+      bindDemo(el, redrawDemo);
     };
+    const redrawDemo = () => { const d = el.querySelector("#ovDemo"); if (d) { d.innerHTML = demoHtml(); bindDemo(el, redrawDemo); } };
     draw();
-    const soft = () => { const a = el.querySelector("#ovStatus"), b = el.querySelector("#ovMetrics"); if (a) a.innerHTML = statusGrid(); if (b) b.innerHTML = metricsHtml(); };
-    const offs = [on("data", (added) => { if (!el.querySelector("#ovStatus") || added?.length) draw(); else soft(); }), on("live", () => (el.querySelector("#ovStatus") ? soft() : draw())), on("model", soft), on("health", soft)];
+    const soft = () => { const a = el.querySelector("#ovStatus"), b = el.querySelector("#ovMetrics"); if (a) a.innerHTML = statusGrid(); if (b) b.innerHTML = metricsHtml(); redrawDemo(); };
+    const offs = [on("data", (added) => { if (!el.querySelector("#ovStatus") || added?.length) draw(); else soft(); }), on("live", () => (el.querySelector("#ovStatus") ? soft() : draw())), on("model", soft), on("health", soft),
+      on("backend", () => { resumeDemo(redrawDemo); redrawDemo(); soft(); })];
     return () => offs.forEach((f) => f());
   },
 };

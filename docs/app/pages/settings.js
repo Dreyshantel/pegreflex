@@ -1,5 +1,5 @@
 // Settings: refresh cadence, motion, RPC overrides, and how to run the live demo.
-import { CFG, settings, saveSettings, chainName, health } from "../core.js";
+import { CFG, settings, saveSettings, chainName, health, backend, probeBackend } from "../core.js";
 import { esc, icon, chip, card, kv, toast, confirmDialog } from "../ui.js";
 
 const CMDS = `cd agent
@@ -24,11 +24,22 @@ export default {
           <div class="row"><input type="url" id="rpc-${ch}" style="flex:1" value="${esc(settings.rpc[ch] || "")}" placeholder="${esc(CFG.chains[ch].rpc)}">
           <button class="btn sm" data-test="${ch}">Test connection</button></div></div>`).join("")}
           <div class="row"><button class="btn primary" id="save">Save RPC overrides</button><button class="btn" id="reset">Reset all settings</button></div></div>`)}</div>
+        <div class="g12">${card(`${icon("bolt")} Local backend (optional)`, `<div class="card-b">
+          <p class="muted" style="margin-top:0">The backend runs on your machine (<span class="mono">python agent/run_server.py</span>), holds the agents' testnet keys and starts demo runs.
+          It binds to 127.0.0.1 only. The token is the <span class="mono">DEMO_TOKEN</span> from your .env (or the one the server prints) and is stored in this browser only.</p>
+          ${kv([["Status", backend.state === "connected" ? chip(`connected · v${backend.info.version}`, "ok") : chip(backend.state === "unknown" ? "checking" : `not connected${backend.error ? ": " + backend.error : ""}`, "idle")],
+            ["Backend URL", `<input type="url" id="bUrl" style="width:100%" value="${esc(settings.backend)}" placeholder="http://127.0.0.1:8787">`],
+            ["Demo token", `<input type="text" id="bTok" style="width:100%" value="${esc(settings.token)}" placeholder="DEMO_TOKEN" autocomplete="off" spellcheck="false">`]])}
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="bSave">Save and connect</button></div></div>`)}</div>
         <div class="g12">${card(`${icon("play")} Run the live demo (from the repository)`, `<div class="card-b">
           <p class="muted" style="margin-top:0">The demo needs testnet keys, so it runs on your machine, never in this page. Start these in four terminals from a clone of the repo with a funded <span class="mono">.env</span>; this page shows every transaction they cause within a refresh.</p>
           <pre class="code">${esc(CMDS)}</pre><div class="row" style="margin-top:8px"><button class="btn sm" data-copy="${esc(CMDS)}">${icon("copy", "xs")} Copy commands</button>
           <a class="btn sm" href="${esc(CFG.repo)}#run-it" target="_blank" rel="noopener">${icon("ext", "xs")} Setup guide</a></div></div>`)}</div>
       </div>`;
+      el.querySelector("#bSave").onclick = async () => {
+        settings.backend = el.querySelector("#bUrl").value.trim(); settings.token = el.querySelector("#bTok").value.trim(); saveSettings();
+        const b = await probeBackend(); toast(b.state === "connected" ? "Backend connected" : "Backend not reachable", b.state === "connected" ? "ok" : "error", b.state === "connected" ? `v${b.info.version}` : b.error || ""); draw();
+      };
       el.querySelector("#rf").onchange = (e) => { settings.refreshMs = +e.target.value; saveSettings(); toast("Refresh interval saved", "ok", `every ${settings.refreshMs / 1000} s`); };
       el.querySelector("#mo").onchange = (e) => { settings.motion = e.target.checked; saveSettings(); toast(settings.motion ? "Motion on" : "Motion off", "ok"); };
       el.querySelector("#save").onclick = () => {

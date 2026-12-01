@@ -1,7 +1,7 @@
 // AI Intelligence: what the models saw, what they said, and what the contract did with it.
-import { store, on, label, pct, price, ago, CFG, modelOf, BPS } from "../core.js";
+import { store, on, label, pct, price, ago, CFG, modelOf, BPS, backend, backendApi } from "../core.js";
 import { NET, NET_HASH, FEATURES, features, mlp, naive, zscores, reproduce } from "../model.js";
-import { esc, icon, chip, dot, hash, verifyBtn, card, kv, when, empty, skeleton, term } from "../ui.js";
+import { esc, icon, chip, dot, hash, verifyBtn, card, kv, when, empty, skeleton, term, drawer } from "../ui.js";
 
 const P = () => store.live.policy || { enter: 8000, exit: 3000, quorum: 6000, floor: 5000 };
 const cls = (s) => (s >= P().enter ? ["alarm", "error"] : s <= P().exit ? ["all-clear", "ok"] : ["uncertain", "pending"]);
@@ -110,6 +110,41 @@ function historyHtml() {
     </tbody></table></div>` : empty("No inferences match these filters")}`;
 }
 
+// ------------------------------------------------------------------ structured assessments (local backend audit log)
+let LOG = null, logErr = null;
+const LVL_TONE = { LOW: "ok", MEDIUM: "pending", HIGH: "pending", CRITICAL: "error" };
+const ST_TONE = { posted: "info", dry_run: "idle", rejected: "error", post_failed: "error" };
+async function loadLog(redraw) {
+  if (backend.state !== "connected") { LOG = null; return; }
+  try { LOG = (await backendApi.assessments()).assessments; logErr = null; } catch (e) { logErr = e.message; }
+  redraw();
+}
+function logHtml() {
+  if (backend.state !== "connected") return `<div class="card-b">${empty("Structured assessments come from the agents' local audit log", "Connect the local backend in <a href='#/settings'>Settings</a> to see each inference as validated JSON (risk level, score, indicators, recommended action), with its raw output kept separately. On-chain scores above are always available.")}</div>`;
+  if (logErr) return `<div class="card-b">${empty("Could not read the audit log", esc(logErr))}</div>`;
+  if (!LOG) return skeleton(4);
+  if (!LOG.length) return `<div class="card-b">${empty("No assessments logged yet", "They appear as soon as an agent runs (the demo runner starts both).")}</div>`;
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>logged</th><th>model</th><th>pipeline status</th><th>risk level</th><th>score</th><th>indicators</th><th>advice</th><th>on-chain</th></tr></thead><tbody>
+    ${LOG.slice(0, 150).map((r, i) => { const v = r.validated, onc = r.txHash ? store.inferences.find((x) => x.signal.tx.toLowerCase() === r.txHash.toLowerCase()) : null;
+      return `<tr class="click" data-log="${i}" tabindex="0"><td class="mono">${esc(new Date((r.loggedAt || 0) * 1000).toLocaleString([], { hour12: false }))}</td><td>${esc(r.model)}</td>
+        <td>${chip(r.status, ST_TONE[r.status] || "idle")}${r.error ? `<div class="muted" style="font-size:11.5px">${esc(r.stage || "")}: ${esc(r.error)}</div>` : ""}</td>
+        <td>${v ? chip(v.riskLevel, LVL_TONE[v.riskLevel]) : "–"}</td><td class="mono">${v ? pct(v.riskScore) : "–"}</td>
+        <td style="max-width:260px">${v ? (v.indicators.map((x) => `<span class="mono" style="font-size:11px">${esc(x)}</span>`).join("<br>") || `<span class="muted">none</span>`) : "–"}</td>
+        <td>${v ? chip(v.recommendedAction, v.recommendedAction === "PROTECT" ? "error" : v.recommendedAction === "WATCH" ? "pending" : "ok") : "–"}</td>
+        <td>${r.txHash ? (onc ? chip("confirmed in RiskSignal", "ok") : chip("submitted, not seen on-chain yet", "pending")) : `<span class="muted">${r.status === "dry_run" ? "dry run" : "not posted"}</span>`}</td></tr>`; }).join("")}
+    </tbody></table></div>`;
+}
+function openLog(r) {
+  const onc = r.txHash ? store.inferences.find((x) => x.signal.tx.toLowerCase() === r.txHash.toLowerCase()) : null;
+  drawer("Structured assessment", `${kv([["Pipeline status", chip(r.status, ST_TONE[r.status] || "idle")], ["Model", esc(r.model)], ["Logged", when(r.loggedAt)],
+      ["Submitted tx", r.txHash ? `${hash("base", r.txHash)} ${verifyBtn("base", r.txHash)}` : "–"],
+      ["On-chain match", onc ? `${chip("RiskSignal found", "ok")} <a href="#/ai/${encodeURIComponent(onc.id)}">inspect the on-chain inference →</a>` : r.txHash ? chip("not indexed yet", "pending") : "–"],
+      ["Reactive request", r.request ? `#${r.request.id} · ${r.request.move_bps} bps move` : "own schedule"]])}
+    <p class="muted">The advice is the model's suggestion only. The Reactive contract decides independently, using its own thresholds and the model's on-chain reputation.</p>
+    <h4>1 · Raw model output</h4><pre class="code">${esc(JSON.stringify(r.raw ?? { error: r.error }, null, 2))}</pre>
+    <h4>2 · Validated assessment (schema ${esc(r.validated?.schema || "–")})</h4><pre class="code">${esc(JSON.stringify(r.validated ?? null, null, 2))}</pre>`);
+}
+
 // ------------------------------------------------------------------ simulation (labelled, off-chain)
 let sim = { kind: "wobble", depth: 6, naiveTrusted: true };
 function simPath(kind, depthPct) {
@@ -172,6 +207,7 @@ export default {
       <div class="grid">
         <div class="g12">${card(`${icon("ai")} Models`, modelsHtml(), `<span class="r">${NET_HASH ? `weights in browser: <span class="mono">${NET_HASH.slice(0, 14)}…</span>` : "loading weights…"}</span>`)}</div>
         <div class="g12">${card(`${icon("bolt")} Inference ${inf ? `· ${esc(label(inf.who))} · ${esc(new Date(inf.ts * 1000).toLocaleString())}` : ""}`, detailHtml(inf), `<span class="r">select a row below to inspect another</span>`)}</div>
+        <div class="g12">${card(`${icon("ai")} Structured assessments · validated model output`, `<div id="logBox">${logHtml()}</div>`, `<span class="r">${backend.state === "connected" ? "from the local backend audit log" : "needs the local backend"}</span>`)}</div>
         <div class="g12">${card(`${icon("history")} Inference history`, historyHtml(), (() => { const r = reproducibility(); return r.n > 0 ? `<span class="r">${chip(`${r.exact}/${r.n} recomputed exactly from on-chain prices`, "ok", `Each posted score was recomputed in your browser from the AnswerUpdated history. The other ${r.close} differ by at most ${pct(r.maxDiff)} because the agent samples wall-clock time a moment before its transaction lands.`)}</span>` : ""; })())}</div>
         <div class="g12">${card(`${icon("play")} Model lab`, `<div id="simBox">${simHtml()}</div>`)}</div>
       </div>`;
@@ -179,7 +215,10 @@ export default {
         r.onclick = pick; r.onkeydown = (e) => { if (e.key === "Enter") pick(); }; });
       for (const [id, k] of [["fModel", "model"], ["fKind", "kind"], ["fSrc", "src"]]) { const s = el.querySelector("#" + id); if (s) s.onchange = () => { filt[k] = s.value; draw(); }; }
       bindSim(el);
+      bindLog();
     };
+    const bindLog = () => el.querySelectorAll("[data-log]").forEach((r) => { const o = () => openLog(LOG[+r.dataset.log]); r.onclick = o; r.onkeydown = (e) => { if (e.key === "Enter") o(); }; });
+    const redrawLog = () => { const b = el.querySelector("#logBox"); if (b) { b.innerHTML = logHtml(); bindLog(); } };
     const bindSim = (root) => {
       root.querySelectorAll("[data-sim]").forEach((b) => b.onclick = () => { sim.kind = b.dataset.sim; sim.depth = { wobble: 6, slide: 10, crash: 80, recover: 60 }[sim.kind]; redrawSim(root); });
       const d = root.querySelector("#simDepth"); if (d) d.oninput = () => { sim.depth = +d.value; root.querySelector("#simDepthV").textContent = (sim.depth / 10).toFixed(1) + "%"; root.querySelector("#simOut").innerHTML = simOut(); };
@@ -187,7 +226,8 @@ export default {
     };
     const redrawSim = (root) => { root.querySelector("#simBox").innerHTML = simHtml(); bindSim(root); };
     draw();
-    const offs = [on("data", (a) => { if (a?.length) draw(); }), on("model", draw)];
+    loadLog(redrawLog);
+    const offs = [on("data", (a) => { if (a?.length) draw(); }), on("model", draw), on("backend", () => loadLog(redrawLog))];
     return () => offs.forEach((f) => f());
   },
 };

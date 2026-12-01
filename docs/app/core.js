@@ -19,7 +19,37 @@ const LAB = {}, MOD = {};
 
 // ------------------------------------------------------------------ settings
 const LS = "pegreflex.settings.v1";
-export const settings = Object.assign({ refreshMs: 8000, motion: true, rpc: {} }, JSON.parse(localStorage.getItem(LS) || "{}"));
+export const settings = Object.assign({ refreshMs: 8000, motion: true, rpc: {}, backend: "http://127.0.0.1:8787", token: "" }, JSON.parse(localStorage.getItem(LS) || "{}"));
+
+// ------------------------------------------------------------------ optional local backend
+// agent/pegreflex/server.py, run on the operator's machine. It holds the testnet keys
+// and runs the demo; this page only talks to it from the operator's own browser.
+// Nothing on-chain is ever taken from it: executions are always derived from chain logs.
+export const backend = { state: "unknown", info: null, error: null, status: null };
+async function api(path, opts = {}) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), opts.timeout || 6000);
+  try {
+    const r = await fetch(settings.backend.replace(/\/$/, "") + path, { ...opts, signal: ctl.signal,
+      headers: { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.auth ? { Authorization: `Bearer ${settings.token}` } : {}) } });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(body.error || `HTTP ${r.status}`); e.status = r.status; e.body = body; throw e; }
+    return body;
+  } finally { clearTimeout(t); }
+}
+export async function probeBackend() {
+  if (!settings.backend) { backend.state = "off"; emit("backend"); return backend; }
+  try { backend.info = await api("/api/health", { timeout: 2500 }); backend.status = await api("/api/status"); backend.state = "connected"; backend.error = null; }
+  catch (e) { backend.state = "unreachable"; backend.error = e.name === "AbortError" ? "no response" : e.message; }
+  emit("backend"); return backend;
+}
+export const backendApi = {
+  assessments: (q = "") => api(`/api/assessments?limit=200${q}`),
+  scenarios: () => api("/api/demo/scenarios"),
+  trigger: (scenario) => api("/api/demo/trigger", { method: "POST", body: JSON.stringify({ scenario }), auth: true }),
+  stop: () => api("/api/demo/stop", { method: "POST", body: "{}", auth: true }),
+  run: (id) => api(`/api/demo/runs/${id}`),
+  runs: () => api("/api/demo/runs"),
+};
 export function saveSettings() { localStorage.setItem(LS, JSON.stringify(settings)); emit("settings"); }
 export const rpcUrl = (ch) => settings.rpc[ch] || CFG.chains[ch].rpc;
 
@@ -316,6 +346,7 @@ export function startPolling() {
     if (document.hidden || running) return;
     running = true;
     try { await sync(); await readLive(); emit("error", null); } catch (e) { emit("error", e.message); }
+    probeBackend();
     running = false;
     timer = setTimeout(tick, settings.refreshMs);
   };

@@ -20,15 +20,20 @@ With --source chain the agent posts when:
 from __future__ import annotations
 
 import argparse
+import json
 import time
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-from . import baseline
+from . import assessment as A
 from .chain import OraclePoster, connect, env
 from .features import extract
-from .model import DEFAULT_WEIGHTS, DepegMLP, model_id
+from .model import DEFAULT_WEIGHTS
 from .prices import LiveSource, SimSource
+from .providers import ProviderError, get_provider
+
+STATE = Path(__file__).resolve().parent.parent / ".state"
 
 BANDS = (3000, 8000)  # mirror the Reactive policy's exit / enter thresholds
 
@@ -50,10 +55,29 @@ def bar(score: int) -> str:
     return "#" * n + "." * (30 - n)
 
 
-def load_model(name: str, weights: str):
-    if name == "naive":
-        return baseline.NaiveThreshold(), baseline.model_id()
-    return DepegMLP.load(weights), model_id(weights)
+class InferenceLog:
+    """Append-only JSONL audit trail: raw model output, validated assessment,
+    what was done with it (posted / not posted / failed) and the tx hash."""
+
+    def __init__(self, model: str):
+        STATE.mkdir(parents=True, exist_ok=True)
+        self.path = STATE / f"inferences-{model}.jsonl"
+
+    def write(self, **rec) -> None:
+        rec.setdefault("loggedAt", time.time())
+        with self.path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+
+
+def post_with_retry(poster, asset, score, price, mid, tries: int = 3) -> str:
+    last = None
+    for i in range(tries):
+        try:
+            return poster.post(asset, score, price, mid)
+        except Exception as e:  # RPC hiccup, nonce race
+            last = e
+            time.sleep(1.5 * (i + 1))
+    raise last
 
 
 def main() -> None:
@@ -72,7 +96,9 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
-    model, mid = load_model(a.model, a.weights)
+    provider = get_provider(a.model, a.weights)
+    mid = provider.model_id
+    log = InferenceLog(a.model)
     interval = a.interval if a.interval is not None else (30.0 if a.source == "live" else 2.0)
     tag = f"[{a.model}]"
 
@@ -94,7 +120,7 @@ def main() -> None:
         key = env(a.key_env, "") or env("DEPLOYER_PRIVATE_KEY")
         poster = OraclePoster(env("BASE_SEPOLIA_RPC"), env("RISK_ORACLE"), key)
         print(f"{tag} reporter {poster.acct.address} -> oracle {poster.oracle.address} (chain {poster.chain_id})")
-    print(f"{tag} model {model.meta.get('name')} id 0x{mid.hex()[:16]}...  val_auc {model.meta.get('val_auc')}")
+    print(f"{tag} model {provider.version} id 0x{mid.hex()[:16]}...  val_auc {provider.meta.get('val_auc')}  log {log.path}")
     if listener:
         print(f"{tag} listening for Reactive assessment requests on {listener.desk}")
 
@@ -121,25 +147,43 @@ def main() -> None:
                 print(f"{tag} scenario finished")
                 break
 
-        score = model.score_bps(extract(w))
+        feats = extract(w)
+        try:
+            raw, ms = provider.infer(feats, timeout_s=2.0)
+            assessed = A.build(asset=asset, score_bps=raw, features=feats, price=float(w[-1]), model_name=a.model,
+                               model_version=provider.version, model_id=mid, inference_ms=ms)
+        except (ProviderError, A.AssessmentError) as e:
+            # a failed or invalid inference is logged and never posted
+            log.write(status="rejected", stage="inference" if isinstance(e, ProviderError) else "validation", error=str(e),
+                      request=requested, priceE8=int(round(float(w[-1]) * 1e8)))
+            print(f"{time.strftime('%H:%M:%S')} {tag} inference rejected: {e}  (nothing posted)", flush=True)
+            if a.source != "chain":
+                time.sleep(interval)
+            continue
+        score = assessed["riskScore"]
         now = time.time()
         reason = should_post(score, last, last_t, now, a.heartbeat, a.delta)
         if requested and not reason:
             # answer the Reactive contract, unless this exact view was just posted
             reason = None if (last == score and now - last_t < 5) else "requested"
-        line = f"{time.strftime('%H:%M:%S')} {tag} price {w[-1]:.4f}  risk {score / 100:6.2f}%  [{bar(score)}]"
+        line = (f"{time.strftime('%H:%M:%S')} {tag} price {w[-1]:.4f}  risk {score / 100:6.2f}% {assessed['riskLevel']:<8} "
+                f"[{bar(score)}] {','.join(assessed['indicators']) or '-'}")
         if requested:
             line += f"  <- Reactive asked (#{requested['id']}, {requested['move_bps']} bps move)"
+        rec = {"raw": {"scoreBps": raw, "provider": provider.name, "inferenceMs": round(ms, 3)}, "validated": assessed, "request": requested}
         if reason:
             if poster:
                 try:
-                    h = poster.post(asset, score, float(w[-1]), mid)
+                    h = post_with_retry(poster, asset, score, float(w[-1]), mid)
                     line += f"  POSTED ({reason}) {h}"
+                    log.write(status="posted", reason=reason, txHash=h, **rec)
                 except Exception as e:
                     line += f"  post failed: {e}"
+                    log.write(status="post_failed", reason=reason, error=str(e), **rec)
                     reason = None
             else:
                 line += f"  would post ({reason})"
+                log.write(status="dry_run", reason=reason, **rec)
             if reason:
                 last, last_t = score, now
         print(line, flush=True)

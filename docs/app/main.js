@@ -1,5 +1,5 @@
 // Entry point: navigation, routing, sync status, first load.
-import { loadConfig, sync, readLive, startPolling, on, emit, store, settings, CFG, ago } from "./core.js";
+import { loadConfig, sync, readLive, startPolling, on, emit, store, settings, CFG, ago, probeBackend } from "./core.js";
 import { loadModel } from "./model.js";
 import { icon, esc, toast, closeDrawer, chip, dot } from "./ui.js";
 import overview from "./pages/overview.js";
@@ -68,6 +68,7 @@ function syncStatus(err) {
   loadModel().then(() => emit("model")).catch((e) => { console.warn("model", e); emit("model"); });
   try { await sync(); } catch (e) { syncStatus(e.message); }
   try { await readLive(); } catch (e) { syncStatus(e.message); }
+  probeBackend();
   startPolling();
 })();
 

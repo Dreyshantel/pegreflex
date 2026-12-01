@@ -67,23 +67,89 @@ On the demo market both models see the same on-chain prices. Ranges come from 20
 | Run on the peg | **100 %** | 100 % | trusted MLP → **protects both chains** |
 | Recovery at 0.987 | **calm** | still 100 % | releases on the MLP's all-clear; the naive alarm does not block it |
 
+## Structured AI assessments
+
+Every inference produces a validated assessment (`agent/pegreflex/assessment.py`, schema `pegreflex.assessment/v1`):
+
+```json
+{
+  "riskLevel": "CRITICAL", "riskScore": 9989,
+  "reason": "Price is more than 0.5 % off peg; price fell more than 0.3 % in the last 5 samples.",
+  "indicators": ["DEVIATION_ABOVE_0_5PCT", "FAST_DECLINE", "DRAWDOWN_ABOVE_0_5PCT"],
+  "recommendedAction": "PROTECT",
+  "model": {"name": "mlp", "version": "depeg_mlp_v1@d73748718459", "id": "0xd737…0520"},
+  "input": {"priceE8": 98130981, "samples": 30, "features": {"dev_now": 1.869, "…": "…"}},
+  "inferenceTimestamp": "2026-12-01T14:01:44.120+00:00", "inferenceMs": 0.33
+}
+```
+
+Where every field comes from, so nothing is invented:
+
+| Field | Source |
+|---|---|
+| `riskScore` | the model's raw output in bps, unchanged (MLP probability, or the naive rule) |
+| `riskLevel` | fixed bands of the score: LOW < 30 %, MEDIUM < 60 %, HIGH < 80 %, **CRITICAL ≥ 80 %**, which is the Reactive contract's alarm threshold |
+| `indicators` | deterministic thresholds on the same 8 features the model saw |
+| `recommendedAction` | advisory only (NONE / WATCH / PROTECT). The Reactive contract decides on its own, by threshold and reputation |
+| `model.id` | SHA-256 of the weights file, posted on-chain with every score |
+
+The pipeline in `agent.py`:
+- runs the model through a **provider interface** (`providers.py`: `mlp`, `naive`) with a **2 s timeout**;
+- validates the raw output (finite, 0–10000 bps) and then the full assessment against the schema;
+- **posts nothing if inference or validation fails**, so a broken model can't produce a LOW or a HIGH by accident;
+- retries the on-chain post up to 3 times.
+
+Each outcome goes to an append-only audit log, `agent/.state/inferences-<model>.jsonl`. Every record keeps the **raw output and the validated assessment separately**, plus its status (`posted`, `post_failed`, `rejected`, `dry_run`) and the transaction hash.
+
+Only `riskScore` and `model.id` go on-chain (`RiskOracle.postSignal`). The rest stays in the log, served by the backend.
+
+## Local backend and demo runner
+
+`python agent/run_server.py` (or `python -m pegreflex.server` from `agent/`) starts a small standard-library HTTP server on **127.0.0.1:8787**. It runs on the operator's machine because it holds the agents' testnet keys. It never returns a key, and it isn't deployed publicly.
+
+| Endpoint | |
+|---|---|
+| `GET /api/health` | liveness, version |
+| `GET /api/status` | agents, current demo run, RPC health, the Reactive contract's lREACT balance |
+| `GET /api/assessments?model=&status=&limit=` | structured assessments from the audit logs |
+| `GET /api/contracts` | addresses and chain IDs from `.env` |
+| `GET /api/demo/scenarios` | `calm`, `wobble`, `depeg`, `demo`, with descriptions and lREACT needed |
+| `POST /api/demo/trigger` `{"scenario": "depeg"}` | **requires `Authorization: Bearer $DEMO_TOKEN`**. Starts both agents and the market simulator |
+| `GET /api/demo/runs/<id>` | progress as reported by the processes: phase, prices published, transactions submitted |
+| `POST /api/demo/stop` | requires the token |
+
+Safety rules:
+- one run at a time, with a 60 s cooldown;
+- it refuses to start if the Reactive contract can't afford the scenario;
+- rate-limited (120 GET / 20 POST per minute per client);
+- CORS only for `localhost` and `ALLOWED_ORIGINS`.
+
+On-chain executions are deliberately **not** served by the backend. The app derives them from the chains' own logs, so the backend can never be the source of truth for whether a callback happened.
+
+In the app, **Settings → Local backend** takes the URL and token, and **Overview → Run Risk Detection Demo** starts a scenario. The run panel shows two things side by side and never mixes them: what the processes *report*, and what is *confirmed on-chain* since the run started.
+
 ## Repository
 
 ```
 contracts/src/
   ReflexReactive.sol    Reactive Omni: triggers, grading, reputation-weighted decisions, fan-out
-  RiskOracle.sol        origin: model scores land here
+  RiskOracle.sol        origin: model scores land here (allow-listed reporters)
   PriceFeed.sol         Chainlink-compatible feed (AnswerUpdated, latestRoundData)
   AssessmentDesk.sol    callback contract: Reactive's requests to the AI
-  ReflexVault.sol       callback contract: protect / re-enter
+  ReflexVault.sol       callback contract: protect / re-enter (the bounded action)
   mocks/                demo tokens (rUSD, sUSD), fixed-rate swap desk
-contracts/test/         27 Foundry tests: grading, discounting, triggers, fan-out, gas bound
+contracts/test/         30 Foundry tests: grading, discounting, fail-safe release, triggers, auth, gas bound
 agent/pegreflex/
-  agent.py              reads the feed, answers Reactive's requests, posts scores (--model mlp|naive)
+  agent.py              reads the feed, answers Reactive's requests, posts validated assessments
+  assessment.py         assessment schema, banding, indicators, validation
+  providers.py          model provider interface (mlp, naive) with timeout
+  server.py             local backend: status, assessments, demo runner
   market.py             market simulator that drives the PriceFeed
   watch.py              follows every hop across the three chains, with explorer links
   model.py, train.py    the MLP;  baseline.py  the naive model
-docs/index.html         live app (Render): live loop, replay, model lab, judge's checklist
+agent/tests/            22 Python tests: schema, validation, providers, timeout, API auth and guards
+docs/                   the app (Render): Overview, AI Intelligence, Reactive Pipeline, Event Explorer,
+                        Execution History, Smart Contracts, Settings
 scripts/                deploy, preflight, status, funding (faucets / PoW + official bridges), local relay
 ```
 
@@ -97,20 +163,36 @@ pip install -r agent/requirements.txt
 cp .env.example .env     # TESTNET-ONLY keys: deployer, AGENT (mlp), AGENT2 (naive)
 ```
 
+### Environment variables
+
+| Variable | Used by | |
+|---|---|---|
+| `REACTIVE_RPC`, `BASE_SEPOLIA_RPC`, `UNICHAIN_SEPOLIA_RPC` | everything | RPC endpoints |
+| `DEPLOYER_PRIVATE_KEY` | deploy, market simulator | testnet only |
+| `AGENT_PRIVATE_KEY`, `AGENT2_PRIVATE_KEY` | MLP agent, naive agent | separate keys avoid nonce clashes |
+| `RISK_ORACLE`, `PRICE_FEED`, `ASSESSMENT_DESK`, `REFLEX_REACTIVE`, `BASE_VAULT`, `UNICHAIN_VAULT`, `WATCHED_ASSET` | agents, backend, scripts | written by `deploy.sh` |
+| `DEMO_TOKEN`, `BACKEND_PORT`, `ALLOWED_ORIGINS` | backend | token for demo endpoints |
+| `SEPOLIA_RPC`, `LASNA_FAUCET_SEPOLIA`, `*_L1_BRIDGE_SEPOLIA` | funding script | PoW-faucet route |
+
+### Tests
+
+```bash
+cd contracts && forge test                                # 30 Solidity tests
+cd ../agent && python -m unittest discover -s tests -v    # 22 Python tests
+```
+
 ### 1. Offline
 
 ```bash
-cd contracts && forge test -vv
-cd ../agent && python -m pegreflex.agent --source sim --scenario depeg --dry-run
+cd agent && python -m pegreflex.agent --source sim --scenario depeg --dry-run
 ```
 
 ### 2. Fund the deployer
 
-About **0.03 Base Sepolia ETH**, **0.01 Unichain Sepolia ETH** and **3–4 lREACT**. Every price update is a reactive transaction, so v2 uses more lREACT than a score-only design: roughly 1–1.5 lREACT per full demo run.
+About **0.03 Base Sepolia ETH**, **0.01 Unichain Sepolia ETH** and **3–4 lREACT**. Every price update is a reactive transaction, so v2 uses roughly 1–1.5 lREACT per full demo run.
 
-- From faucets: Base/Unichain Sepolia faucets, then `./scripts/get-lreact.sh 0.03` (Base Sepolia ETH → lREACT).
-- With no faucet access: mine Ethereum Sepolia ETH on the [PoW faucet](https://sepolia-faucet.pk910.de/) (no sign-in), then
-  `./scripts/fund-from-sepolia.sh lreact 0.04`, `… bridge 0.03` (Base) and `… bridge-unichain 0.012` (Unichain), all via official contracts.
+- **From faucets:** use the Base and Unichain Sepolia faucets, then `./scripts/get-lreact.sh 0.03` (Base Sepolia ETH → lREACT).
+- **With no faucet access:** mine Ethereum Sepolia ETH on the [PoW faucet](https://sepolia-faucet.pk910.de/) (no sign-in), then run `./scripts/fund-from-sepolia.sh lreact 0.04`, `… bridge 0.03` (Base) and `… bridge-unichain 0.012` (Unichain). All of them use official contracts.
 
 ```bash
 ./scripts/preflight.sh
@@ -120,13 +202,15 @@ About **0.03 Base Sepolia ETH**, **0.01 Unichain Sepolia ETH** and **3–4 lREAC
 
 ```bash
 REACTIVE_FUNDING=3ether ./scripts/deploy.sh   # deploys, verifies on Sourcify, wires everything, writes .env
-python scripts/dashboard_config.py            # points the dashboard at the new deployment
+python scripts/dashboard_config.py            # points the app at the deployment + writes the history snapshot
 ./scripts/status.sh                           # funding, debts, reputations, vaults
 ```
 
 ### 4. Run the story
 
-Four terminals, all from `agent/`:
+**From the app:** start `python agent/run_server.py`, set its URL and token in Settings, then click **Run Risk Detection Demo**.
+
+**By hand:** four terminals, all from `agent/`:
 
 ```bash
 python -m pegreflex.watch                                                       # every hop, with tx links
@@ -135,7 +219,7 @@ python -m pegreflex.agent --model naive --heartbeat 30 --key-env AGENT2_PRIVATE_
 python -m pegreflex.market --scenario demo                                      # ~4.5 min of market
 ```
 
-Open the app ([pegreflex.onrender.com](https://pegreflex.onrender.com), or `docs/` via any static server) to watch the loop live, replay recorded runs, and run the model in your browser.
+The app ([pegreflex.onrender.com](https://pegreflex.onrender.com), or `docs/` via any static server) reads the three chains directly from the browser. It first loads `docs/history.json`, a snapshot of the raw `eth_getLogs` results written by `dashboard_config.py`, then fetches every newer block itself.
 
 ### Rehearse without testnet funds
 
