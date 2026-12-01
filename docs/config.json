@@ -4,18 +4,24 @@
       "rpc": "https://base-sepolia-rpc.publicnode.com",
       "explorer": "https://sepolia.basescan.org",
       "logSpan": 49000,
+      "chainId": 84532,
+      "name": "Base Sepolia",
       "fromBlock": 65783270
     },
     "lasna": {
       "rpc": "https://lasna-rpc.rnk.dev/",
       "explorer": "https://lasna.reactscan.net",
       "logSpan": 1000,
+      "chainId": 5318007,
+      "name": "Reactive Lasna",
       "fromBlock": 9649222
     },
     "unichain": {
       "rpc": "https://sepolia.unichain.org",
       "explorer": "https://sepolia.uniscan.xyz",
       "logSpan": 1000,
+      "chainId": 1301,
+      "name": "Unichain Sepolia",
       "fromBlock": 69226180
     }
   },
@@ -64,7 +70,13 @@
     "mode": "0x295a5212",
     "balances": "0x7bb98a68",
     "protections": "0x01e3b846",
-    "lastLatency": "0x453e6afa"
+    "lastLatency": "0x453e6afa",
+    "debt": "0x9b6c56ec",
+    "trigger": "0x7fec8d38",
+    "transitions": "0x10c2ade6",
+    "requests": "0xb74cb2db",
+    "lastPriceAt": "0xccbd91c8",
+    "signalCount": "0xae0041aa"
   },
   "topics": {
     "0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f": "AnswerUpdated",
@@ -79,5 +91,31 @@
     "0xa11bb4616e8cbec68bcb56c70975886ae8f9ab269067f0822c297e5f4fa3bbc5": "PriceObserved",
     "0xf1375822e3cd76a81340065decdb15343e6386ee28a0b883bda8083708cc2909": "SignalObserved"
   },
-  "refreshMs": 5000
+  "signatures": {
+    "AnswerUpdated": "AnswerUpdated(int256,uint256,uint256)",
+    "AssessmentTriggered": "AssessmentTriggered(uint256,uint256,uint256,uint256)",
+    "AssessmentRequested": "AssessmentRequested(uint256,address,uint256,uint16,uint64,uint256)",
+    "RiskSignal": "RiskSignal(address,address,bytes32,uint256,uint256,uint256)",
+    "AlarmDiscounted": "AlarmDiscounted(address,uint256,uint256,uint256)",
+    "ModelGraded": "ModelGraded(address,uint8,uint256,uint256,uint256)",
+    "RiskStateChanged": "RiskStateChanged(uint8,uint8,uint256,bytes32,uint256,uint256,uint256)",
+    "Protected": "Protected(address,uint256,uint256,uint16,bytes32,uint64,uint256)",
+    "Reentered": "Reentered(address,uint256,uint256,uint16,uint64)",
+    "PriceObserved": "PriceObserved(uint256,uint256,uint256,uint256)",
+    "SignalObserved": "SignalObserved(address,uint256,uint256,uint256,uint256,uint256)"
+  },
+  "proxies": {
+    "base": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+    "unichain": "0x775c9B990ADe401060B78D0e98684eEf8d2466C1",
+    "lasna": "0x8888888888888888888888888888888888888888"
+  },
+  "refreshMs": 5000,
+  "deployBlocks": {
+    "0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE": 9649222,
+    "0x2a947D8C86C2f10b8085978E6eb9d788102dfE45": 65783219,
+    "0x3c07E21Bc7D5633a638914f253ccCBe4D3aD8acb": 65783270,
+    "0x67d7a5269fa5A97c2003cA7A13E5218c3541aE06": 65783377,
+    "0xc26788A2f78E10292Acde93aDce1a5f06ec0119c": 65783344,
+    "0x26c741d9cd23a2d22b98e4012600651B2e508d81": 69226180
+  }
 }

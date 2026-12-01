@@ -10,6 +10,7 @@ keys in the env file (only the public addresses are written).
 from __future__ import annotations
 
 import json
+import time
 import sys
 from pathlib import Path
 
@@ -24,6 +25,8 @@ FUNCTIONS = {
     "readings": "readings(address)", "policy": "policy()", "grading": "grading()",
     "assessments": "assessments()", "lastTransition": "lastTransition()",
     "mode": "mode()", "balances": "balances()", "protections": "protections()", "lastLatency": "lastLatency()",
+    "debt": "debt(address)", "trigger": "trigger()", "transitions": "transitions()", "requests": "requests()",
+    "lastPriceAt": "lastPriceAt()", "signalCount": "signalCount()",
 }
 EVENTS = {
     "AnswerUpdated": "AnswerUpdated(int256,uint256,uint256)",
@@ -103,8 +106,21 @@ def main() -> None:
         "repo": "https://github.com/Dreyshantel/pegreflex",
         "selectors": {k: h(sig)[:10] for k, sig in FUNCTIONS.items()},
         "topics": {h(sig): name for name, sig in EVENTS.items()},
+        "signatures": EVENTS,
+        "proxies": {"base": env.get("BASE_CALLBACK_PROXY"), "unichain": env.get("UNICHAIN_CALLBACK_PROXY"),
+                    "lasna": env.get("SYSTEM_CONTRACT", "0x8888888888888888888888888888888888888888")},
         "refreshMs": 5000,
     }
+    meta = {"base": (84532, "Base Sepolia"), "lasna": (5318007, "Reactive Lasna"), "unichain": (1301, "Unichain Sepolia")}
+    for k, (cid, nm) in meta.items():
+        cfg["chains"][k]["chainId"], cfg["chains"][k]["name"] = cid, nm
+    # where each contract lives and was deployed, for the Smart Contracts page
+    placed = [("reactive", "lasna"), ("oracle", "base"), ("feed", "base"), ("desk", "base")]
+    placed += [(f"vault:{v['chain']}", v["chain"]) for v in cfg["vaults"]]
+    cfg["deployBlocks"] = {}
+    for key, chain in placed:
+        addr = cfg["contracts"][key] if ":" not in key else next(v["address"] for v in cfg["vaults"] if v["chain"] == key.split(":")[1])
+        cfg["deployBlocks"][addr] = deployment_block(cfg["chains"][chain]["rpc"], addr)
     starts = {"base": cfg["contracts"]["feed"], "lasna": cfg["contracts"]["reactive"]}
     if env.get("UNICHAIN_VAULT"):
         starts["unichain"] = env["UNICHAIN_VAULT"]
@@ -119,6 +135,50 @@ def main() -> None:
     out = ROOT / "docs" / "config.json"
     out.write_text(json.dumps(cfg, indent=2) + "\n")
     print(f"wrote {out}")
+    if "--no-snapshot" not in sys.argv:
+        write_snapshot(cfg)
+
+
+def write_snapshot(cfg: dict) -> None:
+    """docs/history.json: raw logs up to the current head, so the app can start
+    from an index instead of re-scanning every block through rate-limited public
+    RPCs. These are the unmodified eth_getLogs results; the app decodes them
+    exactly like live logs and fetches everything after `toBlock` itself."""
+    C = cfg["contracts"]
+    vaults = [v["address"].lower() for v in cfg["vaults"]]
+    addrs = {"base": [C["oracle"], C["feed"], C["desk"]] + [v["address"] for v in cfg["vaults"] if v["chain"] == "base"],
+             "lasna": [C["reactive"]], "unichain": [v["address"] for v in cfg["vaults"] if v["chain"] == "unichain"]}
+    snap = {"generatedAt": int(time.time()), "chains": {}}
+    for ch, a in addrs.items():
+        if not a:
+            continue
+        c = cfg["chains"][ch]
+        w3 = Web3(Web3.HTTPProvider(c["rpc"], request_kwargs={"timeout": 30}))
+        head = w3.eth.block_number
+        logs, frm = [], c["fromBlock"]
+        while frm <= head:
+            to = min(frm + c["logSpan"] - 1, head)
+            for attempt in range(5):
+                try:
+                    got = w3.eth.get_logs({"fromBlock": frm, "toBlock": to, "address": [Web3.to_checksum_address(x) for x in a]})
+                    break
+                except Exception:
+                    time.sleep(1.5 * (attempt + 1))
+            else:
+                raise SystemExit(f"could not read logs {frm}-{to} on {ch}")
+            for l in got:
+                logs.append({"address": l["address"], "topics": ["0x" + bytes(x).hex() for x in l["topics"]], "data": "0x" + bytes(l["data"]).hex(),
+                             "blockNumber": hex(l["blockNumber"]), "transactionHash": "0x" + bytes(l["transactionHash"]).hex(), "logIndex": hex(l["logIndex"])})
+            frm = to + 1
+        times = {}
+        if ch != "lasna":  # vault events need their block time; Lasna events carry their own
+            for bn in sorted({int(l["blockNumber"], 16) for l in logs if l["address"].lower() in vaults}):
+                times[str(bn)] = w3.eth.get_block(bn)["timestamp"]
+        snap["chains"][ch] = {"toBlock": head, "logs": logs, "blockTimes": times}
+        print(f"  snapshot {ch}: {len(logs)} logs up to block {head}")
+    out = ROOT / "docs" / "history.json"
+    out.write_text(json.dumps(snap, separators=(",", ":")) + "\n")
+    print(f"wrote {out} ({out.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":
