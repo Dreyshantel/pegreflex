@@ -2,7 +2,7 @@
 
 **AI models watch a stablecoin's peg. A Reactive contract on Omni asks them for an opinion when the market moves, grades every call they make, trusts them by their track record, and protects vaults on two chains within seconds.**
 
-Reactive Omni Buildathon · track **Reactive Meets AI** · [live dashboard](https://dreyshantel.github.io/pegreflex/)
+Reactive Omni Buildathon · track **Reactive Meets AI** · [live app](https://pegreflex.onrender.com)
 
 When a stablecoin or tokenized RWA starts slipping off its peg, the first minutes decide how much a holder loses. Protecting yourself today means watching charts, or running a bot that holds hot keys on every chain. PegReflex hands the watching to AI models and the deciding to a Reactive contract, and lets the Reactive contract keep the AI honest.
 
@@ -83,7 +83,7 @@ agent/pegreflex/
   market.py             market simulator that drives the PriceFeed
   watch.py              follows every hop across the three chains, with explorer links
   model.py, train.py    the MLP;  baseline.py  the naive model
-docs/index.html         live dashboard (GitHub Pages), reads the chains from the browser
+docs/index.html         live app (Render): live loop, replay, model lab, judge's checklist
 scripts/                deploy, preflight, status, funding (faucets / PoW + official bridges), local relay
 ```
 
@@ -135,7 +135,7 @@ python -m pegreflex.agent --model naive --heartbeat 30 --key-env AGENT2_PRIVATE_
 python -m pegreflex.market --scenario demo                                      # ~4.5 min of market
 ```
 
-Open the dashboard (`docs/index.html` via any static server, or the GitHub Pages link) to watch prices, reputations, vaults and the event stream live.
+Open the app ([pegreflex.onrender.com](https://pegreflex.onrender.com), or `docs/` via any static server) to watch the loop live, replay recorded runs, and run the model in your browser.
 
 ### Rehearse without testnet funds
 
@@ -143,7 +143,7 @@ Run three anvil chains (`--chain-id 84532`, `5318007`, `1301`), place the test `
 
 ## Deployments
 
-Live on testnet (v2). Every contract's source is verified on Sourcify. Watch it on the [live dashboard](https://dreyshantel.github.io/pegreflex/).
+Live on testnet (v2). Every contract's source is verified on Sourcify. Watch it on the [live app](https://pegreflex.onrender.com).
 
 | Contract | Chain | Address |
 |---|---|---|

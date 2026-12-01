@@ -3,20 +3,20 @@
     "base": {
       "rpc": "https://base-sepolia-rpc.publicnode.com",
       "explorer": "https://sepolia.basescan.org",
-      "logSpan": 2000,
-      "lookback": 10000
+      "logSpan": 49000,
+      "fromBlock": 65783270
     },
     "lasna": {
       "rpc": "https://lasna-rpc.rnk.dev/",
       "explorer": "https://lasna.reactscan.net",
-      "logSpan": 2000,
-      "lookback": 4000
+      "logSpan": 1000,
+      "fromBlock": 9649222
     },
     "unichain": {
       "rpc": "https://sepolia.unichain.org",
       "explorer": "https://sepolia.uniscan.xyz",
-      "logSpan": 2000,
-      "lookback": 4000
+      "logSpan": 1000,
+      "fromBlock": 69226180
     }
   },
   "contracts": {
@@ -38,9 +38,20 @@
     }
   ],
   "labels": {
-    "0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f": "MLP (neural net)",
-    "0xEfbCc6D3C32cE375B3b88871871ff576470001B6": "Naive threshold"
+    "0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f": "Neural net",
+    "0xEfbCc6D3C32cE375B3b88871871ff576470001B6": "Naive rule"
   },
+  "models": {
+    "0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f": {
+      "name": "Neural net",
+      "kind": "MLP 8-16-8-1, trained on depeg regimes"
+    },
+    "0xEfbCc6D3C32cE375B3b88871871ff576470001B6": {
+      "name": "Naive rule",
+      "kind": "alarms at any 0.5 % deviation"
+    }
+  },
+  "repo": "https://github.com/Dreyshantel/pegreflex",
   "selectors": {
     "state": "0xc19d93fb",
     "reporters": "0xf144d486",
@@ -64,7 +75,9 @@
     "0xc3dfc4db96f163814370d034eb15e828ca391ce99a4c799214b42be7874b2d6d": "ModelGraded",
     "0xf98226387faa99db1b50b2dd5ab96cb8ce1f1e46927c068b0949c720c94b4ab5": "RiskStateChanged",
     "0x5bc6cbc14ff34c144e4c1640886271cb18865904157536caf78a1a995d6c330d": "Protected",
-    "0xa900f7c6a3973c57cb255dbd03b0d2b514ddddfb31b6f50a84fb0a0d890a239e": "Reentered"
+    "0xa900f7c6a3973c57cb255dbd03b0d2b514ddddfb31b6f50a84fb0a0d890a239e": "Reentered",
+    "0xa11bb4616e8cbec68bcb56c70975886ae8f9ab269067f0822c297e5f4fa3bbc5": "PriceObserved",
+    "0xf1375822e3cd76a81340065decdb15343e6386ee28a0b883bda8083708cc2909": "SignalObserved"
   },
-  "refreshMs": 4000
+  "refreshMs": 5000
 }

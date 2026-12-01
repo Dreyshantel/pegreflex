@@ -35,7 +35,29 @@ EVENTS = {
     "RiskStateChanged": "RiskStateChanged(uint8,uint8,uint256,bytes32,uint256,uint256,uint256)",
     "Protected": "Protected(address,uint256,uint256,uint16,bytes32,uint64,uint256)",
     "Reentered": "Reentered(address,uint256,uint256,uint16,uint64)",
+    "PriceObserved": "PriceObserved(uint256,uint256,uint256,uint256)",
+    "SignalObserved": "SignalObserved(address,uint256,uint256,uint256,uint256,uint256)",
 }
+
+
+def deployment_block(rpc: str, address: str) -> int:
+    """First block where `address` has code (binary search on eth_getCode)."""
+    w3 = Web3(Web3.HTTPProvider(rpc, request_kwargs={"timeout": 20}))
+    a = Web3.to_checksum_address(address)
+    hi = w3.eth.block_number
+    lo = max(0, hi - 2_000_000)
+    try:
+        if not w3.eth.get_code(a, lo):
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if w3.eth.get_code(a, mid):
+                    hi = mid
+                else:
+                    lo = mid + 1
+        return lo
+    except Exception as e:  # node without history: fall back to a recent window
+        print(f"  could not search history on {rpc} ({e}); using head - 20000")
+        return max(0, w3.eth.block_number - 20_000)
 
 
 def h(text: str) -> str:
@@ -47,9 +69,13 @@ def main() -> None:
     env = {**dotenv_values(env_file), **dotenv_values(ROOT / "deployments.env")} if len(sys.argv) == 1 else dotenv_values(env_file)
 
     labels = {}
-    for key, name in (("AGENT_PRIVATE_KEY", "MLP (neural net)"), ("AGENT2_PRIVATE_KEY", "Naive threshold")):
+    models = {}
+    for key, name, kind in (("AGENT_PRIVATE_KEY", "Neural net", "MLP 8-16-8-1, trained on depeg regimes"),
+                            ("AGENT2_PRIVATE_KEY", "Naive rule", "alarms at any 0.5 % deviation")):
         if env.get(key):
-            labels[Account.from_key(env[key]).address] = name
+            a = Account.from_key(env[key]).address
+            labels[a] = name
+            models[a] = {"name": name, "kind": kind}
 
     local = "127.0.0.1" in (env.get("BASE_SEPOLIA_RPC") or "")
     cfg = {
@@ -73,10 +99,23 @@ def main() -> None:
             {"name": "Unichain Sepolia vault", "chain": "unichain", "address": env.get("UNICHAIN_VAULT")},
         ) if v["address"]],
         "labels": labels,
+        "models": models,
+        "repo": "https://github.com/Dreyshantel/pegreflex",
         "selectors": {k: h(sig)[:10] for k, sig in FUNCTIONS.items()},
         "topics": {h(sig): name for name, sig in EVENTS.items()},
-        "refreshMs": 4000,
+        "refreshMs": 5000,
     }
+    starts = {"base": cfg["contracts"]["feed"], "lasna": cfg["contracts"]["reactive"]}
+    if env.get("UNICHAIN_VAULT"):
+        starts["unichain"] = env["UNICHAIN_VAULT"]
+    for chain, addr in starts.items():
+        cfg["chains"][chain]["fromBlock"] = deployment_block(cfg["chains"][chain]["rpc"], addr)
+        print(f"  {chain}: history from block {cfg['chains'][chain]['fromBlock']}")
+    # eth_getLogs range caps: publicnode Base 50k, Lasna and Unichain 1k
+    spans = {"base": 2000 if local else 49_000, "lasna": 1000, "unichain": 1000}
+    for name, c in cfg["chains"].items():
+        c["logSpan"] = spans[name]
+        c.pop("lookback", None)
     out = ROOT / "docs" / "config.json"
     out.write_text(json.dumps(cfg, indent=2) + "\n")
     print(f"wrote {out}")
