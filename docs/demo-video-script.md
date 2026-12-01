@@ -1,97 +1,98 @@
-# PegReflex: demo video script (target 2:45, hard limit 3:00)
+# PegReflex: demo video script (target 2:50, hard limit 3:00)
 
-## Before you hit record
+The video shows one **live** run, started from the app, while you walk through the pages. The run takes about 4 minutes, but the key moment (protection on two chains) comes around 50–60 s after you click Run, so the timing below fits under 3 minutes. Everything you show is real on-chain data.
 
-1. **Check the deployment is ready**, in Git Bash from the `pegreflex` folder:
-   ```bash
-   ./scripts/status.sh
+## Before you record (10 minutes, once)
+
+1. **Start the local backend** in a terminal from the `pegreflex` folder and leave it open (it can be off-screen):
    ```
-   You want: asset state `NORMAL`, both vaults `ACTIVE`, reactive balance **above 0.1 lREACT**, no debt anywhere.
-   If lREACT is low: `./scripts/fund-from-sepolia.sh lreact 0.01`.
-   Wait **at least 30 s** after any earlier run (the contract's cooldown) before starting a new one.
+   python agent/run_server.py
+   ```
+2. **Open the app.** Use https://pegreflex.onrender.com after you've redeployed Render with the latest commit. Otherwise run `python -m http.server 8811 --directory docs` and open http://localhost:8811.
+3. **Connect the backend:** in **Settings → Local backend**, keep the URL `http://127.0.0.1:8787`, paste the `DEMO_TOKEN` value from your `.env`, and click **Save and connect**. You should see "connected".
+4. **Check the funds:** **Overview → Run Risk Detection Demo** should show the Reactive balance in green for "Depeg and recovery" (about 1.2 lREACT needed). If it's red, ask me to top it up.
+5. **Wait 60 s after any earlier run** (the backend's cooldown) and make sure the status reads `NORMAL`.
+6. **Screen setup:** a full-screen browser at 1440 px or wider, zoomed to 100–110 %, with the sidebar visible. Close other tabs and notifications.
+7. **Recorder:** Xbox Game Bar (`Win + Alt + R`), OBS or Loom, at 1080p.
 
-2. **Arrange the screen.** Two terminals side by side, big font (around 16 pt), dark theme:
-   - **Left: the watcher.** `cd agent` then `python -m pegreflex.watch`
-   - **Right: the agent.** `cd agent`, with this command typed but not yet run:
-     `python -m pegreflex.agent --source sim --scenario recovery --interval 1`
-
-3. **Open browser tabs in advance:**
-   - Tab 1: the GitHub README, scrolled to the architecture diagram
-   - Tab 2: the Lasna decision tx from the README (`0xf2bd9f90…99c5`), showing the reactive transaction
-   - Tab 3: the Unichain `Protected` tx from the README (`0xbdd5c283…d5b1`)
-   - Tab 4: `contracts/src/ReflexReactive.sol` on GitHub, scrolled to `react()`
-
-4. **Timing.** With `--interval 1`, the crash appears about 25–35 s after you start the agent, and the recovery about 60–80 s later. Talk over the waits using the lines below. If you go long, cut the waits in editing; nothing needs to be real-time except the moment the vaults flip.
-
-5. **Record with:** OBS (free), Xbox Game Bar (`Win+Alt+R`, built into Windows), or Loom. 1080p is plenty.
+Do one rehearsal without recording, so you know where each click is.
 
 ---
 
 ## Script
 
-Lines in quotes are what you say. Lines starting with ▶ are what to show or do.
+Lines in quotes are what you say. Lines starting with ▶ are what you do.
 
 ### 0:00 – 0:15 · The problem
 
-▶ README title on screen.
+▶ **Overview**, top of the page.
 
-> "When a stablecoin starts losing its peg, the first minutes decide how much you lose. Today you either watch charts all day, or run a bot holding hot keys on every chain. PegReflex hands that job to a neural network and a Reactive contract."
+> "When a stablecoin starts losing its peg, the first minutes decide how much holders lose. PegReflex puts AI models on watch, and lets a Reactive contract on Omni decide and act on two chains within seconds, with no keeper and no hot keys."
 
-### 0:15 – 0:45 · How it works
+### 0:15 – 0:40 · One execution, six on-chain steps
 
-▶ Scroll to the architecture diagram.
+▶ Point along the **Latest execution** strip, left to right.
 
-> "An off-chain agent runs a small neural network that I trained to warn *before* a peg breaks. It posts a risk score to an oracle on Base Sepolia.
-> A Reactive contract on Lasna, Reactive Omni's testnet, subscribes to those scores. This is where the decision happens: it needs a quorum of models, uses hysteresis so it doesn't flap, and enforces a cooldown in timestamps, not blocks.
-> When it decides to protect, a single reactive transaction calls back vaults on *two* chains, Base Sepolia and Unichain Sepolia. Each vault swaps out of the at-risk stablecoin."
+> "This is one real execution, recorded on-chain. One: the price moves on Base Sepolia. Two: the Reactive contract on Lasna sees it and asks the AI for an assessment. Three: that callback reaches the AI. Four: the neural network posts its score. Five: Reactive decides to protect. Six: callbacks to vaults on Base and Unichain. Six transactions, about eight seconds."
 
-### 0:45 – 1:00 · Start the run
+▶ Glance at the metrics row: assessments requested, callbacks delivered and the 100 % success rate.
 
-▶ Watcher already running on the left. Press Enter on the agent on the right.
+### 0:40 – 0:55 · Start a live run
 
-> "On the left, a watcher follows every hop across all three chains. On the right, the agent is about to replay a depeg: a slow slide, then a run on the peg, then a recovery."
+▶ Scroll to **Run Risk Detection Demo**, choose **Depeg and recovery**, click **Run Risk Detection Demo**, then **Start demo run** in the dialog.
 
-### 1:00 – 1:30 · The slide: the model warns, the policy waits
+> "Now a live run. This starts the market simulator and both AI agents on testnet. The panel keeps two things apart: what the processes report, and what's actually confirmed on-chain."
 
-▶ Agent shows the risk climbing to 40 % and 60 %. Watcher shows `RiskSignal` lines.
+### 0:55 – 1:25 · The AI, as the contract sees it
 
-> "The price is still above 0.995, but the model is already uneasy: 40 %, then 60 %. Those scores land on-chain. The Reactive contract sees them, and on purpose does nothing yet: they're below its 70 % threshold. One nervous reading shouldn't move anyone's money."
+▶ **AI Intelligence** in the sidebar.
 
-### 1:30 – 2:00 · The break: one decision, two chains *(the key moment)*
+> "Two models report: a neural network I trained, and a naive rule as a foil. The weights running in this browser hash to the same model ID the agent posts on-chain: verified. Every inference is a validated, structured assessment, with risk level, score, indicators and recommended action, and the raw output is kept separately."
 
-▶ Price drops to 0.97, risk 100 %. Watcher prints, within a few seconds:
-`RiskStateChanged NORMAL -> PROTECTED … callbacks 2`, then `Protected` on Base Sepolia, then `Protected` on Unichain Sepolia.
-Point at the `latency` values.
+▶ Click a row in **Structured assessments** to show the raw and validated JSON, then close the drawer.
 
-> "There's the break. The model says 100 %. The Reactive contract flips to PROTECTED and, in one transaction on Lasna, sends two callbacks. Base Sepolia's vault swaps out *(pause)* and Unichain's vault swaps out. Each vault records its own latency on-chain: two to three seconds from the model seeing the price to the funds being safe, on two chains. That's what Omni's one-second blocks make possible."
+> "But the AI only advises. The Reactive contract keeps a reputation for each model, earned against what the market actually did. The naive rule raised false alarms, so its votes count for less."
 
-### 2:00 – 2:20 · Proof on the explorers
+### 1:25 – 1:55 · The key moment: protection on two chains
 
-▶ Tab 2 (Lasna tx), then Tab 3 (Unichain tx). Spend about 5 s on each.
+▶ Back to **Overview → Run Risk Detection Demo**. The right-hand panel ("Confirmed on-chain since the run started") should now show **Reactive asked the AI**, then **decisions: 1** and **vault callbacks: 2** with a **PROTECT · 2/2 callbacks** line.
 
-> "Here's that decision on Lasna's explorer, and the protective swap on Unichain. Every address and transaction hash is in the README, and every contract's source is verified."
+> "There's the slide. Reactive asks the AI, the neural net says critical, and Reactive decides to protect. One reactive transaction, two callbacks, and both vaults, on Base and Unichain, are in the safe asset. All of it confirmed on-chain within seconds."
 
-### 2:20 – 2:40 · Recovery
+If the protection hasn't fired yet, keep talking about the left panel (prices published, scores submitted) for a few seconds. It always comes.
 
-▶ Back to the terminals. Risk falls to about 50 % (watcher shows nothing), then to about 7 %: `PROTECTED -> NORMAL`, then `Reentered` on both chains.
+### 1:55 – 2:25 · Prove it on the explorers
 
-> "As the peg recovers the score drops to 50 %, but that's inside the hysteresis band, so the contract holds. Only when it's clearly calm, under 30 % and after the cooldown, does it release, and both vaults move back in."
+▶ Click **lifecycle →** on the new PROTECT line (or go to **Execution History** and open it).
 
-### 2:40 – 2:55 · Close
+> "Here's that execution, step by step. Each step is its own transaction."
 
-▶ Tab 4 (`react()` in ReflexReactive.sol), then back to the README.
+▶ On step 6, click **Verify receipt**; it turns into "receipt: success · N confirmations". Then click the hash to open it on the explorer, show it for 2 s, and come back.
 
-> "So the AI watches, and the Reactive contract decides and acts, on every chain at once, with no keeper and no hot keys. PegReflex is open source on GitHub. Thanks for watching."
+> "Verify receipt reads it straight from the chain: success. And here it is on the block explorer."
+
+### 2:25 – 2:45 · The integration, as deployed
+
+▶ **Reactive Pipeline**, then click **Step through the trace**.
+
+> "This is the deployed integration: two subscriptions into the Reactive contract on Lasna, three callback contracts out. The AI sits between two reactive transactions: one asks it, the next acts on its answer."
+
+### 2:45 – 2:55 · Close
+
+▶ **Smart Contracts** for a second (every contract shows "Sourcify: exact match"), then back to **Overview**.
+
+> "Every contract is verified, every number here is read from the chains, and it's all open source. AI watches the peg; Reactive decides, grades the AI, and acts. That's PegReflex."
 
 ---
 
-## If something goes wrong while recording
+## If something goes wrong
 
 | Symptom | Fix |
 |---|---|
-| Watcher shows `RiskSignal` but no `RiskStateChanged` after 100 % | The cooldown is still running, or the contract is already `PROTECTED`. Run `./scripts/status.sh`, wait 30 s, start again. |
-| `RiskStateChanged` appears but no `Protected` | Check `callback debt` in `status.sh`. If a vault shows debt, top it up (commands in the README "Deploy" section). |
-| Agent prints `post failed` | The Base Sepolia RPC hiccupped. Stop it with Ctrl+C and run it again. |
-| Run started in the wrong state (vaults already `PROTECTED`) | Run `--scenario recovery` once off camera to reset them to `ACTIVE`, then record. |
+| Run button greyed out | Backend not connected (Settings), token missing, or not enough lREACT (shown red). Fix and reload. |
+| "Cooldown" message | A run ended less than 60 s ago. Wait and click again. |
+| No PROTECT after ~90 s | Look at the left panel: if the agents are stopped, there's an error message there. Stop the run, restart the backend, try again. |
+| Want a cleaner take | Stop the run (Stop run button), wait 60 s, start again. Each full run costs about 1–1.5 lREACT. |
+| Page looks out of date | Hard-reload (Ctrl + F5). The app syncs new blocks every 8 s. |
 
-Each full run costs about 0.09 lREACT. Check the balance with `status.sh` between takes.
+Upload the video (YouTube unlisted, Loom or Google Drive), and paste the link into the DoraHacks form. The text for that form is in `docs/dorahacks-submission.md`.
