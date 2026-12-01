@@ -143,7 +143,54 @@ Run three anvil chains (`--chain-id 84532`, `5318007`, `1301`), place the test `
 
 ## Deployments
 
-_v2 deployment: addresses and the recorded loop are filled in below after the testnet run._
+Live on testnet (v2). Every contract's source is verified on Sourcify. Watch it on the [live dashboard](https://dreyshantel.github.io/pegreflex/).
+
+| Contract | Chain | Address |
+|---|---|---|
+| ReflexReactive | Reactive Lasna (5318007) | [`0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE`](https://lasna.reactscan.net/address/0x4AF77B3f27F78C3869a031e16EBB07dcA85926DE) |
+| RiskOracle | Base Sepolia (84532) | [`0x2a947D8C86C2f10b8085978E6eb9d788102dfE45`](https://sepolia.basescan.org/address/0x2a947D8C86C2f10b8085978E6eb9d788102dfE45) |
+| PriceFeed | Base Sepolia (84532) | [`0x3c07E21Bc7D5633a638914f253ccCBe4D3aD8acb`](https://sepolia.basescan.org/address/0x3c07E21Bc7D5633a638914f253ccCBe4D3aD8acb) |
+| AssessmentDesk | Base Sepolia (84532) | [`0x67d7a5269fa5A97c2003cA7A13E5218c3541aE06`](https://sepolia.basescan.org/address/0x67d7a5269fa5A97c2003cA7A13E5218c3541aE06) |
+| ReflexVault | Base Sepolia (84532) | [`0xc26788A2f78E10292Acde93aDce1a5f06ec0119c`](https://sepolia.basescan.org/address/0xc26788A2f78E10292Acde93aDce1a5f06ec0119c) |
+| ReflexVault | Unichain Sepolia (1301) | [`0x26c741d9cd23a2d22b98e4012600651B2e508d81`](https://sepolia.uniscan.xyz/address/0x26c741d9cd23a2d22b98e4012600651B2e508d81) |
+| rUSD / sUSD / MockSwap (demo) | Base Sepolia | [`0x0A00C4628fe59571035a1ca683bC94576e63E265`](https://sepolia.basescan.org/address/0x0A00C4628fe59571035a1ca683bC94576e63E265) / [`0xF00462FbD7cA133Fd01c4130b4D9e77cE4Af2f1b`](https://sepolia.basescan.org/address/0xF00462FbD7cA133Fd01c4130b4D9e77cE4Af2f1b) / [`0xe17B8D3A597B1DdC836d6B43fD8E5A78CBcc4Ced`](https://sepolia.basescan.org/address/0xe17B8D3A597B1DdC836d6B43fD8E5A78CBcc4Ced) |
+| rUSD / sUSD / MockSwap (demo) | Unichain Sepolia | [`0x1621D13128C1C3be2B74daA8510344cb0617D6ee`](https://sepolia.uniscan.xyz/address/0x1621D13128C1C3be2B74daA8510344cb0617D6ee) / [`0x77Bc49BD317C71984034b2024276DE79b71Ccd78`](https://sepolia.uniscan.xyz/address/0x77Bc49BD317C71984034b2024276DE79b71Ccd78) / [`0x89410ea434006B40785b5C502740D207B9F54b39`](https://sepolia.uniscan.xyz/address/0x89410ea434006B40785b5C502740D207B9F54b39) |
+
+Reporters: MLP `0x6835BF7577c0a7F7c357Ffe89BaEf2e2F6728e4f`, naive `0xEfbCc6D3C32cE375B3b88871871ff576470001B6`. Market simulator and deployer: `0x27D7C0C68f079B9551C90D5bA5B2D0Fd88CA074f`.
+
+### The recorded story, on-chain
+
+Recorded with `python -m pegreflex.watch` across two runs of `--scenario demo` on the deployment above.
+
+**Act 1: a trusted model raises a false alarm, and pays for it** (run 1)
+
+| Step | Chain | Tx |
+|---|---|---|
+| Price wobbles; Reactive sees a 30 bps move and **asks the AI** (`AssessmentTriggered`) | Lasna | [`0x4bd923db…585a`](https://lasna.reactscan.net/tx/0x4bd923dbf356d327db291b3ba0556d4fd9520d48fee4959bc06f36b3d5f1585a) |
+| The request reaches the agents 2 s later (`AssessmentRequested`) | Base Sepolia | [`0xbe1edd54…17fe`](https://sepolia.basescan.org/tx/0xbe1edd544d3c442d11fbd62e120a9af6e665887567fcc48d519a9647acd617fe) |
+| MLP answers 69 % (uncertain, no alarm) · naive answers **100 %** (`RiskSignal`) | Base Sepolia | [`0xdd288ebc…cfa3`](https://sepolia.basescan.org/tx/0xdd288ebc307254f68886ba17027959b4056655352ebae0f3e021e8754da5cfa3) · [`0x9bd61681…f96c`](https://sepolia.basescan.org/tx/0x9bd6168133dde23c45fb063b8cc07498a4b7dec477cda80eb93ef31faa99f96c) |
+| The naive model is still trusted (rep 70), so Reactive protects; one tx, 2 callbacks (`RiskStateChanged`) | Lasna | [`0x89e6fadf…7deb`](https://lasna.reactscan.net/tx/0x89e6fadf1558a9ffe8695aa0eec685e0a06162ea6ec1470fcfabe6ed3bc67deb) |
+| Both vaults swap out: Base 1 s, Unichain 2 s (`Protected`) | Base · Unichain | [`0x321a3d73…124e`](https://sepolia.basescan.org/tx/0x321a3d73f660ec15dc6cddf7c1660440ea8d1552629782b30edf9e4dd3ab124e) · [`0x0c87448c…372e`](https://sepolia.uniscan.xyz/tx/0x0c87448cf232206c0970d66269bbd8b89035899e81680980a440083dc545372e) |
+| The peg held: Reactive grades the alarm **FALSE ALARM**, reputation 70 → 49 (`ModelGraded`) | Lasna | [`0x0db97f23…3c25`](https://lasna.reactscan.net/tx/0x0db97f233d27f9ede6c39dce75a77426ea7a55807c95491ff5ed775521543c25) |
+
+**Act 2: trust lost, then the real depeg** (run 2)
+
+| Step | Chain | Tx |
+|---|---|---|
+| Next wobble: Reactive asks the AI again | Lasna | [`0xa0d92db6…c07e`](https://lasna.reactscan.net/tx/0xa0d92db65cc52448cdab79af621b61ad583ce118e93b3bf0bf6cb1faf887c07e) |
+| Naive alarms 100 %, but its reputation is 49 < 50: **`AlarmDiscounted`, nothing moves** | Lasna | [`0x8dbf0ff7…c6ee`](https://lasna.reactscan.net/tx/0x8dbf0ff7e311ad0ac89aeaac0b99a87cf4343e94878065dedb4dd867f7f7c6ee) |
+| Graded **FALSE ALARM** again → 34 | Lasna | [`0xeeed530f…addd`](https://lasna.reactscan.net/tx/0xeeed530fb0307080a4c14d4d10da9c5d2dd79b75d987e55b9f7474cec2cdaddd) |
+| Slow slide: naive alarms early (discounted, [`0x7b2db7b1…76a8`](https://lasna.reactscan.net/tx/0x7b2db7b1cb49f1793379af9ca4ca743765e52197fb46a6a3a710a9550d4076a8)); when the peg breaks it is graded **HIT** → 54 | Lasna | [`0x6459b461…1750`](https://lasna.reactscan.net/tx/0x6459b46156ed8bc2fb13f025da77485b001be5f2d4ad255c8c9a21714f821750) |
+| MLP: 99.9 % (`RiskSignal`) | Base Sepolia | [`0x89e8033a…1d59`](https://sepolia.basescan.org/tx/0x89e8033a224dbefaacdb582a363d72bc8f619886e918e45c35cd85183c6e1d59) |
+| Reactive: `NORMAL → PROTECTED`, trusted vote weight 124, 2 callbacks | Lasna | [`0x5e1e77e6…0666`](https://lasna.reactscan.net/tx/0x5e1e77e64e1fdd2bcb2d374903f3597c5caa3bd25b9feb8f0f78d46ac2170666) |
+| Vaults protected: Base 1 s, Unichain 2 s (`Protected`) | Base · Unichain | [`0x960dc0b2…37fb`](https://sepolia.basescan.org/tx/0x960dc0b255aa089339c556f80c056b527fe10882f64a7b281fcbc3d078f637fb) · [`0xac9fc3dd…8dcc`](https://sepolia.uniscan.xyz/tx/0xac9fc3ddb50cc69a9b2b20a3963289d4ce8021840bc0a96ea5e7cf7cea0a8dcc) |
+| During the crash Reactive keeps asking the AI every ~10 s (requests #5–#14), e.g. | Lasna | [`0x26dcf75a…2100`](https://lasna.reactscan.net/tx/0x26dcf75a05ce418d83e471ea62afb0aed8d8a060358eded8654c934bbf352100) |
+| Recovery: MLP's all-clear (0.05 %) → `PROTECTED → NORMAL` | Base → Lasna | [`0x68c78a7e…f697`](https://sepolia.basescan.org/tx/0x68c78a7e58151f5ffd237e80ee6c2c7fe20de60ab2d1f14be4fb525cbe0cf697) → [`0x9d6b2d05…412b`](https://lasna.reactscan.net/tx/0x9d6b2d055476fe639f9a2d7a8936949d178abda76086e28ddc2867d082ee412b) |
+| Both vaults re-enter (`Reentered`) | Base · Unichain | [`0x44d09c4d…faf4`](https://sepolia.basescan.org/tx/0x44d09c4d0fd3baaa22957554b7e792b822b7f17deabacb36f33de99b33dcfaf4) · [`0xffc91fa2…0fe1`](https://sepolia.uniscan.xyz/tx/0xffc91fa24f08a4292d9927e6b073a3e99302044c0a0ccf10d3c64010baa90fe1) |
+
+Final reputations after both runs: **MLP 70 (0 false alarms, 0 misses)**, naive 54 (1 hit, 2 false alarms). Reactive requested 14 AI assessments, and each vault reacted 1–2 s after the model's observation. The two runs cost about 2.2 lREACT in total, mostly the reactive transaction for every price update.
+
+Earlier v1 deployments (score-only design) are retired; their transactions remain on-chain.
 
 ## Limitations
 
