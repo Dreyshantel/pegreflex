@@ -1,0 +1,36 @@
+# Keeps docs/history.json (the app's index snapshot of raw on-chain logs) current,
+# so a visitor's first load stays fast however long ago the last run was.
+# Uses only public RPCs and the committed docs/config.json: no secrets.
+name: refresh history snapshot
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-history
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "web3>=6.15" python-dotenv eth-account
+      - run: python scripts/dashboard_config.py --snapshot-only
+      - name: commit if changed
+        run: |
+          if git diff --quiet docs/history.json; then echo "no change"; exit 0; fi
+          git config user.name "pegreflex-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/history.json
+          git commit -m "chore: refresh on-chain history snapshot [skip ci]"
+          git push
