@@ -48,7 +48,8 @@ function syncStatus(err) {
   const n = store.events.length;
   s.innerHTML = err
     ? `${dot("error")} <span data-tip="${esc(err)}">RPC issue, retrying</span>`
-    : `<span class="sdot t-ok ${settings.motion ? "live" : ""}" aria-hidden="true"></span> live · ${n} on-chain events · synced ${esc(ago(store.lastSync / 1000))}`;
+    : `<span class="sdot t-ok ${settings.motion ? "live" : ""}" aria-hidden="true"></span> live · ${n} on-chain events · synced ${esc(ago(store.lastSync / 1000))}` +
+      (Object.keys(store.gaps).length ? ` · <a href="#/settings" data-tip="${esc(Object.entries(store.gaps).map(([c, g]) => `${CFG.chains[c].name}: blocks ${g.from}-${g.to} not scanned`).join("; "))}">history gap</a>` : "");
 }
 
 (async function boot() {

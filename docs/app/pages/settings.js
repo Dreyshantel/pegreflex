@@ -1,5 +1,5 @@
 // Settings: refresh cadence, motion, RPC overrides, and how to run the live demo.
-import { CFG, settings, saveSettings, chainName, health, backend, probeBackend } from "../core.js";
+import { CFG, settings, saveSettings, chainName, health, backend, probeBackend, store } from "../core.js";
 import { esc, icon, chip, card, kv, toast, confirmDialog } from "../ui.js";
 
 const CMDS = `cd agent
@@ -15,6 +15,8 @@ export default {
       <div class="grid">
         <div class="g6">${card(`${icon("settings")} Display & refresh`, `<div class="card-b">${kv([
           ["Environment", `${chip("LIVE testnet data", "ok")} <span class="muted">no demo or sample data exists in this app</span>`],
+          ["History source", store.snapshot ? `index snapshot up to blocks ${Object.entries(store.snapshot.toBlock).map(([c, b]) => `${esc(chainName(c))} ${b}`).join(" · ")} (raw eth_getLogs, refreshed by CI), then live from the chains` : "scanned live from the deployment blocks"],
+          ["Unscanned ranges", Object.keys(store.gaps).length ? Object.entries(store.gaps).map(([c, g]) => chip(`${chainName(c)}: blocks ${g.from}–${g.to}`, "pending")).join(" ") + `<div class="muted" style="font-size:12px">skipped on this visit to keep loading fast; refresh the snapshot to include them</div>` : chip("none: complete history", "ok")],
           ["Refresh interval", `<select id="rf" aria-label="refresh interval">${[5000, 8000, 15000, 30000].map((v) => `<option value="${v}" ${settings.refreshMs === v ? "selected" : ""}>every ${v / 1000} s</option>`).join("")}</select>
             <div class="muted" style="font-size:12px;margin-top:4px">only new blocks are fetched; polling pauses while the tab is hidden</div>`],
           ["Motion", `<label class="row"><input type="checkbox" id="mo" ${settings.motion ? "checked" : ""}> animate live activity</label><div class="muted" style="font-size:12px">your system's reduce-motion setting is always respected</div>`],

@@ -141,7 +141,7 @@ function decode(ch, l) {
 }
 
 // ------------------------------------------------------------------ store
-export const store = { events: [], byTx: new Map(), cursor: {}, blockTime: {}, loaded: false, lastSync: 0, live: {}, executions: [], assessments: [], inferences: [] };
+export const store = { events: [], byTx: new Map(), cursor: {}, blockTime: {}, gaps: {}, loaded: false, lastSync: 0, live: {}, executions: [], assessments: [], inferences: [] };
 const ORDER = { AnswerUpdated: 0, PriceObserved: 1, ModelGraded: 2, AssessmentTriggered: 3, AssessmentRequested: 4, RiskSignal: 5, SignalObserved: 6, AlarmDiscounted: 7, RiskStateChanged: 8, Protected: 9, Reentered: 9 };
 
 async function pull(ch, addrs) {
@@ -149,7 +149,15 @@ async function pull(ch, addrs) {
   const head = parseInt(await rpc(ch, "eth_blockNumber", []), 16);
   health[ch] = { ...health[ch], head };
   const span = c.logSpan || 900;
-  const from = store.cursor[ch] !== undefined ? store.cursor[ch] + 1 : c.fromBlock;
+  let from = store.cursor[ch] !== undefined ? store.cursor[ch] + 1 : c.fromBlock;
+  // Never let a first visit crawl an unbounded gap through rate-limited public RPCs
+  // (the snapshot is refreshed every 6 h by CI, so this only triggers if that stops).
+  // Any range skipped this way is recorded and shown, never silently dropped.
+  const cap = c.maxCatchup || span * 40;
+  if (head - from > cap) {
+    store.gaps[ch] = { from, to: head - cap - 1 };
+    from = head - cap;
+  }
   const ranges = [];
   for (let f = from; f <= head; f += span) ranges.push([f, Math.min(f + span - 1, head)]);
   const fresh = [];

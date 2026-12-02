@@ -68,6 +68,11 @@ def h(text: str) -> str:
 
 
 def main() -> None:
+    if "--snapshot-only" in sys.argv:
+        # CI mode (.github/workflows/refresh-history.yml): refresh docs/history.json from the
+        # committed docs/config.json. Needs no .env and no keys, only public RPCs.
+        write_snapshot(json.loads((ROOT / "docs" / "config.json").read_text()))
+        return
     env_file = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".env"
     env = {**dotenv_values(env_file), **dotenv_values(ROOT / "deployments.env")} if len(sys.argv) == 1 else dotenv_values(env_file)
 
@@ -148,37 +153,57 @@ def write_snapshot(cfg: dict) -> None:
     vaults = [v["address"].lower() for v in cfg["vaults"]]
     addrs = {"base": [C["oracle"], C["feed"], C["desk"]] + [v["address"] for v in cfg["vaults"] if v["chain"] == "base"],
              "lasna": [C["reactive"]], "unichain": [v["address"] for v in cfg["vaults"] if v["chain"] == "unichain"]}
-    snap = {"generatedAt": int(time.time()), "chains": {}}
+    out = ROOT / "docs" / "history.json"
+    # Incremental: continue each chain from the previous snapshot's toBlock, keeping its logs,
+    # as long as that snapshot belongs to the same deployment (same contract set + start block).
+    prev = {}
+    if out.exists() and "--full" not in sys.argv:
+        try:
+            old = json.loads(out.read_text())
+            if old.get("deployment") == deployment_key(cfg):
+                prev = old.get("chains", {})
+        except (ValueError, OSError):
+            prev = {}
+    snap = {"generatedAt": int(time.time()), "deployment": deployment_key(cfg), "chains": {}}
     for ch, a in addrs.items():
         if not a:
             continue
         c = cfg["chains"][ch]
         w3 = Web3(Web3.HTTPProvider(c["rpc"], request_kwargs={"timeout": 30}))
         head = w3.eth.block_number
-        logs, frm = [], c["fromBlock"]
+        p = prev.get(ch)
+        logs = list(p["logs"]) if p else []
+        times = dict(p.get("blockTimes", {})) if p else {}
+        frm = p["toBlock"] + 1 if p else c["fromBlock"]
+        done = frm - 1
         while frm <= head:
             to = min(frm + c["logSpan"] - 1, head)
-            for attempt in range(5):
+            for attempt in range(8):
                 try:
                     got = w3.eth.get_logs({"fromBlock": frm, "toBlock": to, "address": [Web3.to_checksum_address(x) for x in a]})
                     break
                 except Exception:
-                    time.sleep(1.5 * (attempt + 1))
+                    time.sleep(min(30, 2 * (attempt + 1)))
             else:
-                raise SystemExit(f"could not read logs {frm}-{to} on {ch}")
+                # keep what was read so far; the next run continues from here
+                print(f"  {ch}: stopped at block {done} after repeated RPC errors on {frm}-{to}")
+                break
             for l in got:
                 logs.append({"address": l["address"], "topics": ["0x" + bytes(x).hex() for x in l["topics"]], "data": "0x" + bytes(l["data"]).hex(),
                              "blockNumber": hex(l["blockNumber"]), "transactionHash": "0x" + bytes(l["transactionHash"]).hex(), "logIndex": hex(l["logIndex"])})
+                if ch != "lasna" and l["address"].lower() in vaults and str(l["blockNumber"]) not in times:
+                    times[str(l["blockNumber"])] = w3.eth.get_block(l["blockNumber"])["timestamp"]  # vault events need their block time
+            done = to
             frm = to + 1
-        times = {}
-        if ch != "lasna":  # vault events need their block time; Lasna events carry their own
-            for bn in sorted({int(l["blockNumber"], 16) for l in logs if l["address"].lower() in vaults}):
-                times[str(bn)] = w3.eth.get_block(bn)["timestamp"]
-        snap["chains"][ch] = {"toBlock": head, "logs": logs, "blockTimes": times}
-        print(f"  snapshot {ch}: {len(logs)} logs up to block {head}")
-    out = ROOT / "docs" / "history.json"
+        snap["chains"][ch] = {"toBlock": done, "logs": logs, "blockTimes": times}
+        print(f"  snapshot {ch}: {len(logs)} logs up to block {done}{' (incremental)' if p else ''}")
     out.write_text(json.dumps(snap, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size // 1024} KB)")
+
+
+def deployment_key(cfg: dict) -> str:
+    c = cfg["contracts"]
+    return f"{c['reactive']}:{c['oracle']}:{c['feed']}:{cfg['chains']['lasna']['fromBlock']}".lower()
 
 
 if __name__ == "__main__":

@@ -52,6 +52,14 @@ function metricsHtml() {
   return `<div class="metrics">${cells.map(([v, l, s]) => `<div class="metric"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="s">${esc(s)}</div></div>`).join("")}</div>`;
 }
 
+// The live demo is started by the operator from their own machine (it needs testnet keys).
+// Without a connected backend, show one quiet line instead of a control that cannot work.
+function demoCard() {
+  if (backend.state === "connected") return card(`${icon("play")} Run Risk Detection Demo`, `<div id="ovDemo">${demoHtml()}</div>`, `<span class="r">real testnet transactions</span>`);
+  return `<div class="banner" style="margin:0">${icon("info")}<div>Live runs are started by the operator from their own machine, because they sign testnet transactions.
+    Every run, whoever starts it, appears on this page from the chains within one refresh.</div></div>`;
+}
+
 let sel = null;
 function railHtml() {
   const X = store.executions;
@@ -89,17 +97,10 @@ export default {
         it earned against real outcomes, and moves funds only on trusted votes. No keeper, no hot keys.</p>
       <div class="grid">
         <div class="g12">${card(`${icon("pipeline")} Latest execution · origin event → AI → Reactive → callbacks`, railHtml(), `<span class="r">click a step for its transaction</span>`)}</div>
-        <div class="g12">${card(`${icon("play")} Run Risk Detection Demo`, `<div id="ovDemo">${demoHtml()}</div>`, `<span class="r">real testnet transactions</span>`)}</div>
+        <div class="g12" id="ovDemoWrap">${demoCard()}</div>
         <div class="g12">${card(`${icon("feed")} Metrics · counted from on-chain events`, `<div id="ovMetrics">${metricsHtml()}</div>`)}</div>
         <div class="g7">${card(`${icon("overview")} System status`, `<div id="ovStatus">${statusGrid()}</div>`, `<span class="r">every status is read live</span>`)}</div>
         <div class="g5">${card(`${icon("events")} Recent activity`, feedHtml(), `<a class="r" href="#/events">all events →</a>`)}</div>
-        <div class="g12">${card(`${icon("play")} Judge walkthrough · under three minutes`, `<div class="card-b"><ol class="steps" style="columns:2;column-gap:40px">
-          <li><b>See it run</b>The latest execution above: six on-chain steps from the origin price to callbacks on two chains.</li>
-          <li><b>The AI's role</b><a href="#/ai">AI Intelligence</a>: each inference, its input prices and features, recomputed in your browser.</li>
-          <li><b>Inspect the origin event</b>Click step 1, or filter <a href="#/events">Event Explorer</a> by AnswerUpdated.</li>
-          <li><b>Watch Reactive respond</b><a href="#/pipeline">Reactive Pipeline</a>: the real contracts, subscriptions and callbacks.</li>
-          <li><b>Open the callback</b>Step 6 → explorer link, then "Verify receipt" fetches the receipt from the chain.</li>
-          <li><b>Full history</b><a href="#/executions">Execution History</a>: every decision and assessment, with durations.</li></ol></div>`)}</div>
       </div>`;
       const s = el.querySelector("#execSel"); if (s) s.onchange = () => { sel = s.value; draw(); };
       const o = el.querySelector("#openExec"); if (o) o.onclick = () => openExecution(store.executions.find((x) => x.id === sel));
@@ -110,7 +111,9 @@ export default {
       el.querySelectorAll("[data-ev]").forEach((b) => b.onclick = () => openEvent(store.events.find((e) => e.id === b.dataset.ev)));
       bindDemo(el, redrawDemo);
     };
-    const redrawDemo = () => { const d = el.querySelector("#ovDemo"); if (d) { d.innerHTML = demoHtml(); bindDemo(el, redrawDemo); } };
+    const redrawDemo = () => { const w = el.querySelector("#ovDemoWrap"); if (!w) return;
+      if (!!w.querySelector("#ovDemo") !== (backend.state === "connected")) w.innerHTML = demoCard();
+      const d = el.querySelector("#ovDemo"); if (d) d.innerHTML = demoHtml(); bindDemo(el, redrawDemo); };
     draw();
     const soft = () => { const a = el.querySelector("#ovStatus"), b = el.querySelector("#ovMetrics"); if (a) a.innerHTML = statusGrid(); if (b) b.innerHTML = metricsHtml(); redrawDemo(); };
     const offs = [on("data", (added) => { if (!el.querySelector("#ovStatus") || added?.length) draw(); else soft(); }), on("live", () => (el.querySelector("#ovStatus") ? soft() : draw())), on("model", soft), on("health", soft),
