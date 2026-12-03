@@ -16,6 +16,7 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.page:focus,.page:focus-visible{outline:none} /* focused programmatically on navigation for screen readers */
 button{font:inherit;color:inherit}
 .mono,.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)} .dim{color:var(--dim)}
